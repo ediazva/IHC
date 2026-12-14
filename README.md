@@ -1,0 +1,282 @@
+# eye-heatmap.js
+
+Módulo autocontenido que combina **WebGazer.js 3.5.3** con **heatmap.js** para mostrar:
+
+- una **cámara flotante** con la caja de encuadre de la cara (verde/roja);
+- un **heatmap** ponderado por tiempo de fijación;
+- **calibración automática** por clics, sin tutorial ni pantalla intermedia.
+
+No requiere añadir nada al HTML de la página final: inyecta su propio CSS y su propio DOM. Se puede cambiar por completo el contenido del sitio y el módulo sigue funcionando igual.
+
+---
+
+## Archivos
+
+```text
+IHC/
+├── webgazer.js                    # WebGazer 3.5.3
+├── eye-heatmap.js                 # este módulo (único archivo necesario)
+├── vendor/
+│   └── heatmap.min.js             # heatmap.js 2.0.5
+├── mediapipe/
+│   └── face_mesh/                 # assets de MediaPipe (~17 MB)
+├── demo.html                      # página de prueba, NO forma parte del módulo
+└── README.md
+```
+
+`demo.html` es solo un banco de pruebas. El módulo no depende de ella.
+
+---
+
+## Requisitos
+
+- Servir por **HTTPS** o **http://localhost**. Con `file://` la cámara no funciona.
+- Permiso de cámara del usuario.
+- Navegador compatible con WebGazer: Chrome, Edge, Firefox, Opera o Safari.
+- Los assets de `mediapipe/face_mesh` deben ser accesibles (locales o por CDN).
+- Una cara, frontal, con luz razonable.
+
+Para probar:
+
+```bash
+cd IHC
+python3 -m http.server 8000
+# abrir http://localhost:8000/demo.html
+```
+
+---
+
+## Uso mínimo
+
+```html
+<script src="./eye-heatmap.js"></script>
+<script>
+  EyeHeatmap.start();
+</script>
+```
+
+Con `EyeHeatmap.start()` se usan las rutas por defecto, resueltas **relativas a `eye-heatmap.js`**, no a la página. Por eso funciona igual desde cualquier URL.
+
+Uso con configuración:
+
+```html
+<script src="./eye-heatmap.js"></script>
+<script>
+  EyeHeatmap.start({
+    camera:  { enabled: true, corner: 'bottom-right' },
+    heatmap: { enabled: true, radius: 30 },
+    calibration: { targetClicks: 30, persist: false },
+    ui: { showBadge: true, showControls: true, hotkey: 'Alt+Shift+H' }
+  }).then(function (eh) {
+    window.eh = eh;          // controlador para la consola
+  }).catch(console.error);
+</script>
+```
+
+---
+
+## Configuración
+
+### Rutas
+
+| Opción | Default | Descripción |
+|---|---|---|
+| `webgazerUrl` | `./webgazer.js` junto al módulo | Script de WebGazer |
+| `heatmapUrl` | `./vendor/heatmap.min.js` | heatmap.js (carga perezosa) |
+| `faceMeshSolutionPath` | `./mediapipe/face_mesh` | Assets de MediaPipe |
+
+También se puede apuntar `faceMeshSolutionPath` a un CDN:
+
+```js
+faceMeshSolutionPath: 'https://cdn.jsdelivr.net/npm/webgazer@3.5.3/src/mediapipe/face_mesh'
+```
+
+### `camera`
+
+| Opción | Default | Descripción |
+|---|---|---|
+| `enabled` | `true` | Visibilidad inicial del preview |
+| `corner` | `'bottom-right'` | `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `size` | `[240, 180]` | Tamaño en píxeles; mantiene la caja alineada |
+| `offset` | `16` | Separación de la esquina |
+| `showFaceOverlay` | `true` | Malla facial de MediaPipe |
+| `showFeedbackBox` | `true` | Caja de encuadre (verde/roja) |
+| `zIndex` | `2147483646` | Capa del preview |
+
+La caja de encuadre es el feedback nativo de WebGazer: **verde** si los ojos están dentro, **roja** si están fuera, **negra** si aún no hay detección. El preview tiene `pointer-events: none`, así que nunca bloquea clics de la página.
+
+### `heatmap`
+
+| Opción | Default | Descripción |
+|---|---|---|
+| `enabled` | `true` | Se crea al arrancar |
+| `radius` | `30` | Radio de cada mancha |
+| `maxOpacity` | `0.6` | Opacidad máxima |
+| `minOpacity` | `0` | Opacidad mínima |
+| `blur` | `0.85` | Difuminado |
+| `maxValueMs` | `1000` | Peso máximo por fijación (ms) |
+| `zIndex` | `2147483000` | Capa del overlay |
+| `pauseWhenHidden` | `false` | Si `true`, ocultar congela la recolección |
+| `gradient` | `null` | Gradiente de heatmap.js, p. ej. `{0.4:'blue',0.65:'lime',0.9:'yellow',1:'red'}` |
+
+### `calibration`
+
+| Opción | Default | Descripción |
+|---|---|---|
+| `targetClicks` | `30` | Clics para considerar completada la calibración (`0` desactiva el contador) |
+| `clickOnlyAfterTarget` | `true` | Tras el objetivo, quita `mousemove` y deja solo clics |
+| `persist` | `false` | Reutilizar/guardar calibración entre recargas (IndexedDB) |
+| `regression` | `'ridge'` | `ridge`, `weightedRidge`, `threadedRidge` |
+| `tracker` | `'TFFacemesh'` | Único tracker válido en 3.5.3 |
+
+### `ui`
+
+| Opción | Default | Descripción |
+|---|---|---|
+| `showBadge` | `true` | Badge discreto de progreso |
+| `badgeTimeoutMs` | `15000` | Autoocultar el badge (`0` = nunca) |
+| `showControls` | `false` | Dock flotante con botones |
+| `hotkey` | `null` | Atajo para `hideAll()`/`showAll()`, p. ej. `'Alt+Shift+H'` |
+
+### Callbacks
+
+| Callback | Firma | Cuándo |
+|---|---|---|
+| `onReady` | `(controller)` | WebGazer arrancado |
+| `onGaze` | `(data, elapsedMs)` | Cada predicción; `data` puede ser `null` |
+| `onCalibrationProgress` | `(clicks, target)` | Cada clic contado |
+| `onCalibrationComplete` | `(clicks)` | Se alcanza el objetivo |
+| `onError` | `(error)` | Fallo de cámara, assets, heatmap, etc. |
+
+---
+
+## API
+
+```js
+var eh = EyeHeatmap.create(options);
+await eh.start();
+
+// Cámara
+eh.camera.show();
+eh.camera.hide();
+eh.camera.toggle();
+eh.camera.isVisible();
+eh.camera.setCorner('top-right');
+eh.camera.setSize(320, 240);
+eh.camera.setFaceOverlay(false);
+eh.camera.setFeedbackBox(false);
+
+// Heatmap
+await eh.heatmap.show();
+eh.heatmap.hide();
+await eh.heatmap.toggle();
+eh.heatmap.isVisible();
+eh.heatmap.clear();
+eh.heatmap.exportPNG('heatmap.png');
+
+// Calibración y tracking
+await eh.resetCalibration();
+eh.pause();
+await eh.resume();
+
+// Visibilidad global
+eh.hideAll();      // cámara + heatmap + badge + controles
+await eh.showAll(); // restaura el estado anterior
+eh.hideBadge();
+eh.showBadge();
+eh.hideControls();
+eh.showControls();
+
+// Estado y ciclo de vida
+eh.getState();
+await eh.destroy();
+```
+
+### Atajo
+
+`EyeHeatmap.start(config)` equivale a `EyeHeatmap.create(config).start()`.
+
+Solo puede existir **una instancia activa** a la vez. Llama a `destroy()` antes de crear otra.
+
+---
+
+## Calibración automática
+
+No hay tutorial ni modal. El flujo es:
+
+1. `begin()` instala los listeners nativos de `click` y `mousemove`.
+2. El módulo espera a la primera predicción válida para empezar a contar.
+3. Cada clic de la página añade una muestra al modelo ridge (WebGazer) y avanza el badge.
+4. Al llegar a `targetClicks`:
+   - se quita `mousemove` (menos deriva);
+   - se deja un listener de solo clics que sigue entrenando;
+   - el badge muestra “Calibración lista ✓” y desaparece.
+5. Si la página no recibe clics, el modo nativo sigue activo. El badge se autooculta tras `badgeTimeoutMs`.
+
+Notas:
+
+- Los clics en el dock de controles **no** contaminan la calibración: se interceptan antes que el listener de WebGazer.
+- Con `persist: true` no se cambia a solo-clics, para que WebGazer siga guardando en IndexedDB.
+- `resetCalibration()` hace `clearData()`, vuelve a enganchar los listeners y reinicia el contador. `clearData()` borra el almacén de `localforage` del origen.
+
+Para una calibración guiada de 9 puntos no se necesita este módulo: basta con poner botones y dejar que los clics entrenen, como en el ejemplo oficial `www/calibration.html`.
+
+---
+
+## Cámara: ocultar no es apagar
+
+| Acción | Efecto |
+|---|---|
+| `eh.camera.hide()` | Oculta el preview; **el tracking y el heatmap siguen funcionando** |
+| `eh.camera.show()` | Vuelve a mostrar el preview con las preferencias guardadas |
+| `eh.pause()` | Detiene predicciones y recolección temporalmente |
+| `eh.destroy()` | Para el stream, elimina el DOM del módulo y desengancha listeners |
+
+`camera.hide()` delega en `webgazer.showVideoPreview(false)`. No se usa `display:none` propio porque WebGazer resuelve Safari/Firefox con `opacity` para no romper el tracking.
+
+Al volver a mostrar se restauran individualmente `showVideo`, `showFaceOverlay` y `showFaceFeedbackBox`, ya que `showVideoPreview(false)` pone esos flags a `false` y un `showVideoPreview(true)` posterior no los recuperaría.
+
+---
+
+## Heatmap
+
+- El overlay es `position: fixed` a tamaño de viewport y `pointer-events: none`.
+- Las coordenadas son las de WebGazer: píxeles CSS del viewport (no de la pantalla del sistema operativo).
+- El peso de cada punto es la **duración de la fijación** en ms, limitada por `maxValueMs`.
+- Al hacer scroll, el mapa representa lo mirado en pantalla, no una posición fija del documento.
+- Ocultar el heatmap no destruye los datos; al mostrarlo se hace `configure()` + `repaint()`.
+- `exportPNG()` descarga el canvas del heatmap (fondo transparente) usando `getDataURL()`.
+
+Si necesitas un heatmap “pegado al documento” (con scroll), habría que guardar `x + scrollX`, `y + scrollY` y usar un overlay absoluto del tamaño del documento. Esta versión prioriza funcionar igual en cualquier página.
+
+---
+
+## Independencia de la página
+
+- El módulo no requiere IDs, clases ni contenedores del host.
+- Cámara, heatmap, badge y controles son hijos directos de `document.body`.
+- El CSS se inyecta y solo afecta a `#webgazerVideoContainer` y `#eyeheat-*`.
+- Las rutas por defecto se resuelven respecto a `eye-heatmap.js`.
+- Cambiar el contenido o el layout de la página no requiere tocar la configuración.
+
+---
+
+## Problemas frecuentes
+
+| Síntoma | Causa / solución |
+|---|---|
+| No aparece la cámara | No es HTTPS/localhost, permiso denegado o assets 404 |
+| “WebGazer works only over https” | Sirve con `python3 -m http.server` y abre `localhost` |
+| La caja está roja | Ojos fuera del encuadre; acerca la cara o mejora la luz |
+| El heatmap no aparece | `heatmap.enabled` falso o `heatmap.js` no cargó; revisa `onError` |
+| El heatmap está desplazado | El overlay debe ser fijo y a tamaño de viewport; no lo metas dentro de contenedores con `transform` |
+| El badge no avanza | Aún no hay predicción válida o no hay clics en la página |
+| La calibración se mueve | Ventana móvil de 50 clics de WebGazer; usa `resetCalibration()` o `persist: false` |
+
+---
+
+## Licencias
+
+- **WebGazer.js**: GPLv3 (LGPLv3 para compañías con valoración < 1 M$).
+- **heatmap.js**: MIT.
+- Este módulo es solo glue code; respeta las licencias de las dependencias.

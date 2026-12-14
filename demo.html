@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo — WebGazer + heatmap.js</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #14181f;
+      --muted: #5b6472;
+      --line: #e3e7ee;
+      --accent: #3056d3;
+      --soft: #f4f6fb;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      color: var(--ink);
+      background: #fff;
+      line-height: 1.6;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 28px;
+      background: rgba(255, 255, 255, .88);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(10px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.02em; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #2c3fae;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+    main { max-width: 1080px; margin: 0 auto; padding: 40px 24px 120px; }
+    h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.02; letter-spacing: -.045em; margin: 18px 0 16px; }
+    h2 { font-size: clamp(22px, 3vw, 30px); letter-spacing: -.03em; margin: 0 0 12px; }
+    h3 { font-size: 17px; margin: 0 0 6px; }
+    p { margin: 0 0 14px; color: var(--muted); }
+    .lead { font-size: 18px; max-width: 64ch; color: #3c4654; }
+    .hero { padding: 30px 0 40px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; }
+    .chip {
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      color: #354050;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0 8px; }
+    .card {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 10px 30px rgba(20, 24, 31, .04);
+    }
+    .card.soft { background: var(--soft); }
+    .card.accent { background: linear-gradient(135deg, #1b2a6b, #3056d3 55%, #5b8cff); color: #fff; }
+    .card.accent p, .card.accent h3 { color: rgba(255, 255, 255, .88); }
+    .section { padding: 40px 0; border-top: 1px solid var(--line); }
+    .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 28px; align-items: start; }
+    @media (max-width: 760px) { .split { grid-template-columns: 1fr; } header { padding: 12px 16px; } main { padding: 28px 16px 140px; } }
+    .prose { max-width: 68ch; }
+    .quote {
+      margin: 20px 0;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent);
+      background: var(--soft);
+      border-radius: 0 14px 14px 0;
+      color: #2c3440;
+      font-size: 17px;
+    }
+    .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+    .stat { padding: 16px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+    .stat b { display: block; font-size: 24px; letter-spacing: -.03em; }
+    .stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    .api-box {
+      padding: 18px;
+      border-radius: 16px;
+      background: #0f1420;
+      color: #dbe4ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      overflow: auto;
+    }
+    .api-box .k { color: #8ab4ff; }
+    .api-box .c { color: #7d8799; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .actions button {
+      appearance: none;
+      border: 1px solid #cdd5e4;
+      background: #fff;
+      color: #263041;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font: 700 13px/1 ui-sans-serif, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .actions button:hover { border-color: #9aa6bb; background: #f8faff; }
+    .note {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #fff8e6;
+      border: 1px solid #f2dfae;
+      color: #6b5316;
+      font-size: 13px;
+    }
+    #boot-error {
+      display: none;
+      position: fixed;
+      left: 50%;
+      top: 18px;
+      transform: translateX(-50%);
+      z-index: 2147483647;
+      max-width: min(680px, calc(100vw - 32px));
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #7f1d1d;
+      color: #fff;
+      font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+    }
+    footer { border-top: 1px solid var(--line); padding: 28px 24px 80px; color: var(--muted); font-size: 13px; }
+    footer .inner { max-width: 1080px; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot"></span> Página de prueba</div>
+    <span class="eyebrow">WebGazer 3.5.3 · heatmap.js</span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="eyebrow">Demo independiente del módulo</span>
+      <h1>Contenido de ejemplo para probar mirada y heatmap.</h1>
+      <p class="lead">
+        Esta página simula el sitio final. El módulo <code>eye-heatmap.js</code> no conoce nada de este HTML:
+        se puede cambiar todo el contenido y seguirá funcionando igual.
+      </p>
+      <div class="chips">
+        <span class="chip">Cámara flotante</span>
+        <span class="chip">Caja verde/roja de encuadre</span>
+        <span class="chip">Calibración automática</span>
+        <span class="chip">Heatmap ponderado por fijación</span>
+      </div>
+      <div class="note">
+        Haz clic por la página para que la calibración avance sola. La caja del preview se pone
+        <strong>verde</strong> cuando los ojos están bien encuadrados y <strong>roja</strong> cuando están fuera.
+        No hay pantalla de tutorial.
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="split">
+        <div class="prose">
+          <h2>Una sección con texto largo</h2>
+          <p>
+            El objetivo de esta zona es dar suficientes elementos y cambios visuales para que el heatmap
+            tenga algo sobre lo que dibujarse. El contenido es arbitrario: titulares, párrafos, tarjetas
+            y botones. Nada de esto es requerido por el módulo.
+          </p>
+          <p>
+            La calibración automática usa los clics reales de la página. Después de unos 30 clics,
+            el módulo deja de escuchar el movimiento del ratón para reducir la deriva y sigue
+            aprendiendo solo con clics. Todo ocurre en segundo plano.
+          </p>
+          <div class="quote">
+            “La cámara y el heatmap son independientes del contenido: esta página podría ser un
+            formulario, un artículo o una aplicación completa.”
+          </div>
+          <p>
+            Si quieres probar la API directamente, estos botones llaman al controlador expuesto en
+            <code>window.eh</code>. Son parte de la demo, no del módulo.
+          </p>
+          <div class="actions">
+            <button type="button" id="btn-camera">Toggle cámara (API)</button>
+            <button type="button" id="btn-heatmap">Toggle heatmap (API)</button>
+            <button type="button" id="btn-clear">Limpiar heatmap (API)</button>
+            <button type="button" id="btn-export">Exportar PNG (API)</button>
+            <button type="button" id="btn-reset">Recalibrar (API)</button>
+          </div>
+        </div>
+
+        <aside class="card accent">
+          <h3>API del módulo</h3>
+          <p>Todo se controla desde el controlador, sin tocar el DOM de la página.</p>
+          <div class="api-box"><span class="c">// ocultar/mostrar sin parar el tracking</span>
+eh.camera.toggle();
+eh.heatmap.toggle();
+
+<span class="c">// ocultar absolutamente todo</span>
+eh.hideAll();
+eh.showAll();
+
+<span class="c">// datos</span>
+eh.heatmap.clear();
+eh.heatmap.exportPNG();
+eh.resetCalibration();</div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Zonas de interés</h2>
+      <p class="prose">
+        Mira distintas tarjetas durante unos segundos para ver cómo se acumula intensidad en el heatmap.
+        La opacidad representa el tiempo de fijación, no solo el número de muestras.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>Lectura</h3>
+          <p>Párrafos con distintos tamaños y longitudes para observar patrones de escaneo.</p>
+        </article>
+        <article class="card soft">
+          <h3>Comparación</h3>
+          <p>Bloques visualmente distintos que permiten comprobar si el mapa se alinea con el contenido.</p>
+        </article>
+        <article class="card">
+          <h3>Acción</h3>
+          <p>Botones y enlaces simulados para probar la recolección de clics como calibración.</p>
+        </article>
+        <article class="card accent">
+          <h3>Contraste</h3>
+          <p>Fondos oscuros y claros para verificar la legibilidad del heatmap superpuesto.</p>
+        </article>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><b>30</b><span>clics objetivo</span></div>
+        <div class="stat"><b>1 s</b><span>peso máximo por fijación</span></div>
+        <div class="stat"><b>0</b><span>dependencias del host</span></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Más contenido para hacer scroll</h2>
+      <div class="prose">
+        <p>
+          El heatmap está en coordenadas de viewport y el overlay es fijo. Al hacer scroll, el mapa
+          sigue representando lo que estabas mirando en pantalla en cada momento; no se “pega” al
+          documento. Es el comportamiento correcto para analizar atención durante la navegación.
+        </p>
+        <p>
+          Prueba a ocultar la cámara con el botón <strong>Cámara</strong> del dock inferior izquierdo:
+          el heatmap debe seguir funcionando. Después oculta el heatmap y comprueba que la cámara
+          sigue dando feedback de encuadre. Son dos capas independientes.
+        </p>
+        <p>
+          El atajo <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>H</kbd> oculta o muestra todas las capas
+          del módulo (cámara, heatmap, badge y controles) sin modificar la página.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="inner">
+      Demo local. Sirve esta carpeta por HTTP (<code>python3 -m http.server 8000</code>) y abre
+      <code>http://localhost:8000/demo.html</code>. La cámara requiere HTTPS o localhost.
+    </div>
+  </footer>
+
+  <div id="boot-error" role="alert"></div>
+
+  <script src="./eye-heatmap.js"></script>
+  <script>
+    window.addEventListener('load', function () {
+      var errorBox = document.getElementById('boot-error');
+
+      function showError(err) {
+        errorBox.style.display = 'block';
+        errorBox.textContent = 'No se pudo iniciar: ' + (err && err.message ? err.message : String(err));
+        console.error(err);
+      }
+
+      EyeHeatmap.start({
+        // Estas rutas son las de esta demo. El módulo, por defecto, ya las
+        // resuelve relativas a eye-heatmap.js.
+        webgazerUrl: './webgazer.js',
+        heatmapUrl: './vendor/heatmap.min.js',
+        faceMeshSolutionPath: './mediapipe/face_mesh',
+
+        camera: {
+          enabled: true,
+          corner: 'bottom-right',
+          size: [240, 180],
+          showFaceOverlay: true,
+          showFeedbackBox: true
+        },
+
+        heatmap: {
+          enabled: true,
+          radius: 30,
+          maxOpacity: 0.6,
+          blur: 0.85,
+          maxValueMs: 1000,
+          pauseWhenHidden: false
+        },
+
+        calibration: {
+          targetClicks: 30,
+          clickOnlyAfterTarget: true,
+          persist: false
+        },
+
+        ui: {
+          showBadge: true,
+          badgeTimeoutMs: 15000,
+          showControls: true,
+          hotkey: 'Alt+Shift+H'
+        },
+
+        onError: showError
+      }).then(function (controller) {
+        window.eh = controller;
+
+        document.getElementById('btn-camera').addEventListener('click', function () {
+          controller.camera.toggle();
+        });
+        document.getElementById('btn-heatmap').addEventListener('click', function () {
+          controller.heatmap.toggle();
+        });
+        document.getElementById('btn-clear').addEventListener('click', function () {
+          controller.heatmap.clear();
+        });
+        document.getElementById('btn-export').addEventListener('click', function () {
+          controller.heatmap.exportPNG('mi-heatmap.png');
+        });
+        document.getElementById('btn-reset').addEventListener('click', function () {
+          controller.resetCalibration();
+        });
+      }).catch(showError);
+    });
+  </script>
+</body>
+</html>
