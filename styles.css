@@ -672,6 +672,7 @@ details[open] summary { color: var(--ink); }
 .main:has(.welcome-minimal) .disclaimer { display: none; }
 .workflow-example .chat-heading { text-align: center; }
 .workflow-example .chat-heading > div { width: 100%; }
+.example-file { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 8px; background: #e6eefc; color: #17429e; font-size: 13px; }
 .scroll-bottom { position: absolute; right: 28px; bottom: 154px; z-index: 20; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #b8c9e7; border-radius: 50%; background: #fff; color: var(--blue-ink); box-shadow: 0 5px 18px rgba(18, 34, 61, .16); font-size: 20px; }
 .scroll-bottom:hover { background: var(--blue-soft); }
 .composer-wrap { width: 100%; max-width: 796px; margin: 30px auto; }

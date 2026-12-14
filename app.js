@@ -486,12 +486,14 @@ function renderFinalExample() {
   $('#viewport').scrollTop = 0;
 }
 const WORKFLOW_EXAMPLE = [
-  ['user','Quiero probar el registro de usuarios.'],
-  ['assistant','¿Qué debe ocurrir cuando el usuario introduce datos válidos?'],
-  ['user','La cuenta debe crearse y mostrar una confirmación. La contraseña debe tener al menos 8 caracteres, una mayúscula y un número.'],
-  ['assistant','He identificado el funcionamiento y las reglas principales. Antes de preparar pruebas, falta confirmar qué ocurre con un correo ya registrado y si existe una longitud máxima.'],
-  ['user','Todavía no tenemos esas reglas.'],
-  ['assistant','Las dejaré pendientes y continuaré solo con lo confirmado. Estos son los escenarios que puedo preparar: registro válido, contraseña corta, contraseña sin mayúscula y contraseña sin número.'],
+  ['user','Quiero probar una aplicación.'],
+  ['assistant','Para entender qué aplicación y qué funcionalidad quieres probar, adjunta el documento de requisitos o una historia de usuario.'],
+  ['user','Adjunto: requisitos-registro.md','file'],
+  ['assistant','He leído el documento requisitos-registro.md. He identificado la aplicación ShopEasy, una tienda online, y la funcionalidad Registro de usuarios. El usuario debe introducir nombre, correo y contraseña.'],
+  ['assistant','Reglas confirmadas:<ul><li>El nombre es obligatorio.</li><li>El correo debe tener un formato válido.</li><li>La contraseña necesita al menos 8 caracteres, una mayúscula y un número.</li><li>El correo no puede estar registrado previamente.</li></ul>Resultados esperados:<ul><li>Con datos válidos se crea la cuenta.</li><li>El usuario accede a la tienda.</li><li>Un correo existente muestra un mensaje de error.</li></ul>'],
+  ['assistant','No he encontrado una regla sobre la longitud máxima de la contraseña. ¿Quieres añadirla o continúo con lo documentado?'],
+  ['user','Continúa con lo documentado.'],
+  ['assistant','De acuerdo. No asumiré una longitud máxima. He preparado estos escenarios: registro correcto, nombre vacío, correo inválido, contraseña de 7 caracteres, contraseña sin mayúscula, contraseña sin número y correo ya registrado. ¿Quieres revisarlos?'],
   ['user','Esos escenarios son correctos.'],
   ['assistant','He preparado los casos de prueba y los resultados esperados. Revísalos antes de ejecutarlos.'],
   ['user','Los casos están revisados. El entorno y los datos están disponibles.'],
@@ -504,7 +506,7 @@ function renderWorkflowExample() {
   $('#composer-area').hidden=false;
   $('#context').innerHTML=exampleWorkspace();
   $('#context').hidden=false;
-  $('#content').innerHTML=`<section class="final-example workflow-example"><header class="chat-heading"><div><h1>Registro de usuarios</h1><p>Revisión asistida</p></div></header><section aria-label="Conversación">${WORKFLOW_EXAMPLE.map(([role,text])=>role==='user'?`<article class="message user"><div class="user-bubble">${text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
+  $('#content').innerHTML=`<section class="final-example workflow-example"><header class="chat-heading"><div><h1>Revisión asistida</h1><p>La información se construye a partir de los documentos compartidos</p></div></header><section aria-label="Conversación">${WORKFLOW_EXAMPLE.map(([role,text,type])=>role==='user'?`<article class="message user"><div class="user-bubble">${type==='file'?`<span class="example-file">▤ requisitos-registro.md</span>`:text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
   $('#message').placeholder='Escribe la siguiente información…';
   $('#message').value='';
   updateComposer();
