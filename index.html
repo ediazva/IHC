@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="QA Assistant: un copiloto conversacional que infiere tu tarea de QA y te guía con una pregunta a la vez, para que escribas menos prompts.">
+  <title>QA Assistant · Piensa contigo, pregunta lo justo</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#message">Saltar a la conversación</a>
+  <button class="scrim" id="scrim" aria-label="Cerrar navegación" hidden></button>
+
+  <aside id="sidebar" class="sidebar" aria-label="Navegación principal">
+    <div class="sidebar-head">
+      <a class="brand" href="#home" aria-label="QA Assistant, ir al inicio">
+        <span class="brand-mark" aria-hidden="true">✓</span>
+        <span class="brand-copy">QA Assistant<small>COMPAÑERO DE TESTING</small></span>
+      </a>
+      <button class="new-chat" data-action="new" type="button">
+        <span aria-hidden="true">＋</span>
+        <span>Nueva conversación</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+    </div>
+
+    <nav class="sidebar-scroll" aria-label="Proyectos y conversaciones">
+      <section class="nav-section">
+        <h2>PROYECTOS <span class="count" id="project-count">0</span></h2>
+        <div id="project-list"></div>
+      </section>
+      <section class="nav-section history">
+        <h2>CONVERSACIONES</h2>
+        <div id="history"></div>
+      </section>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="profile">
+        <span class="profile-avatar" aria-hidden="true">TÚ</span>
+        <div><b>Tu espacio local</b><small>Prototipo · se guarda en este navegador</small></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="menu" class="icon-button mobile-menu" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar">☰</button>
+        <nav class="breadcrumbs" aria-label="Ubicación">
+          <a href="#home">Mi espacio</a>
+          <span aria-hidden="true">/</span>
+          <span id="page-title">Nueva conversación</span>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <span class="level-chip" id="level-chip" hidden></span>
+        <span class="demo-label"><span class="demo-dot" aria-hidden="true"></span> Prototipo local</span>
+      </div>
+    </header>
+
+    <div id="inference" class="inference" hidden></div>
+
+    <div id="viewport" class="viewport">
+      <div id="content" class="content"></div>
+    </div>
+
+    <footer class="composer-area" id="composer-area">
+      <div class="composer-wrap">
+        <div id="context" class="context-strip" hidden></div>
+        <form id="composer" class="composer" autocomplete="off">
+          <div id="attachments" class="attachments"></div>
+          <div id="attachment-status" class="attachment-status" role="status" aria-live="polite" hidden></div>
+          <label class="sr-only" for="message">Escribe tu mensaje</label>
+          <textarea id="message" rows="2" aria-describedby="composer-hint" placeholder="Cuéntame qué necesitas probar, pega un ticket o comparte un documento…"></textarea>
+          <div class="composer-bottom">
+            <div class="composer-tools">
+              <button type="button" class="icon-button" id="attach" aria-label="Adjuntar documentación" title="Adjuntar documentación">＋</button>
+              <span id="composer-hint">Enter para enviar · Shift + Enter para otra línea</span>
+            </div>
+            <button type="submit" class="send" aria-label="Enviar mensaje" disabled>↑</button>
+          </div>
+          <input type="file" id="file" accept=".txt,.md,.markdown,.csv,.json,.log,.html,.htm,.yml,.yaml,.ts,.js,.tsx,.jsx,.py,.java,.feature,.xml,.pdf,.docx" multiple hidden>
+        </form>
+        <p class="disclaimer">Demostración local: no hay IA real ni conexiones externas. Los análisis son heurísticos y las propuestas deben revisarse. <span>Nada se ejecuta ni se envía a Jira, GitHub o Confluence.</span></p>
+      </div>
+    </footer>
+  </main>
+
+  <aside id="context-panel" class="context-panel" aria-label="Contexto del proyecto" hidden>
+    <div class="context-panel-head">
+      <h2>Contexto del proyecto</h2>
+      <button class="icon-button" id="context-close" type="button" aria-label="Cerrar contexto">×</button>
+    </div>
+    <div id="context-body" class="context-body"></div>
+  </aside>
+
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <p id="live" class="sr-only" aria-live="polite"></p>
+
+  <script src="./eye-heatmap.js"></script>
+  <script>
+    window.addEventListener('load', function () {
+      var errorBox = document.getElementById('boot-error');
+
+      function showError(err) {
+        errorBox.style.display = 'block';
+        errorBox.textContent = 'No se pudo iniciar: ' + (err && err.message ? err.message : String(err));
+        console.error(err);
+      }
+
+      EyeHeatmap.start({
+        // Estas rutas son las de esta demo. El módulo, por defecto, ya las
+        // resuelve relativas a eye-heatmap.js.
+        webgazerUrl: './webgazer.js',
+        heatmapUrl: './vendor/heatmap.min.js',
+        faceMeshSolutionPath: './mediapipe/face_mesh',
+
+        camera: {
+          enabled: true,
+          corner: 'bottom-right',
+          size: [240, 180],
+          showFaceOverlay: true,
+          showFeedbackBox: true
+        },
+
+        heatmap: {
+          enabled: true,
+          mode: 'document',
+          radius: 30,
+          maxOpacity: 0.6,
+          blur: 0.85,
+          maxValueMs: 1000,
+          pauseWhenHidden: false
+        },
+
+        temporal: {
+          enabled: true,
+          showPath: true,
+          fixationRadius: 60,
+          fixationMinMs: 120,
+          maxLabels: 60,
+          speeds: [1, 2, 4],
+          autoPlay: false
+        },
+
+        calibration: {
+          targetClicks: 30,
+          clickOnlyAfterTarget: true,
+          persist: false
+        },
+
+        ui: {
+          showBadge: true,
+          badgeTimeoutMs: 15000,
+          showControls: true,
+          hotkey: 'Alt+Shift+H'
+        },
+
+        onError: showError
+      }).then(function (controller) {
+        window.eh = controller;
+
+        document.getElementById('btn-camera').addEventListener('click', function () {
+          controller.camera.toggle();
+        });
+        document.getElementById('btn-heatmap').addEventListener('click', function () {
+          controller.heatmap.toggle();
+        });
+        document.getElementById('btn-clear').addEventListener('click', function () {
+          controller.heatmap.clear();
+        });
+        document.getElementById('btn-export').addEventListener('click', function () {
+          controller.heatmap.exportPNG('mi-heatmap.png');
+        });
+        document.getElementById('btn-reset').addEventListener('click', function () {
+          controller.resetCalibration();
+        });
+      }).catch(showError);
+    });
+  </script>
+</body>
+</html>

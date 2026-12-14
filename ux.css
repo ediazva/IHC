@@ -1,0 +1,49 @@
+/* Desktop reading sizes, preserving the original layout and palette. */
+@media (min-width: 761px) {
+  .nav-item, .new-chat, .history .nav-item { font-size: 13px; }
+  .nav-section h2 { font-size: 11px; letter-spacing: 1px; }
+  .brand small { font-size: 9px; letter-spacing: .8px; }
+  .topbar, .profile, .profile small, .demo-label { font-size: 12px; }
+  .intro, .assistant-content, .user-bubble { font-size: 15px; }
+  .project-hero p, .suggestion small, .suggestion b,
+  .suggestions-heading h2, .project-description, .section p,
+  .settings > p, .help > p, details, summary, .skill,
+  .artifact p, .callout { font-size: 14px; }
+  .primary, .secondary, .chip, .composer textarea,
+  .artifact input, .artifact textarea, .artifact select,
+  .settings input, .settings textarea { font-size: 14px; }
+  table, .assistant-content h3 { font-size: 13px; }
+  td .secondary { font-size: 12px; }
+  .badge, .text-button, .artifact label, .field-label,
+  .assistant-name, .context, .composer-tools, .disclaimer,
+  .suggestions-heading span, .welcome-note, .chat-heading p,
+  .timeline-item, .timeline-item small, .integration, .skill small,
+  .attachment, .empty-history { font-size: 12px; }
+  .disclaimer, .welcome-note { color: #5e6b80; }
+  .suggestions-heading span, .context, .composer-tools { color: #586980; }
+  .content { max-width: 940px; }
+  .composer-wrap { max-width: 872px; }
+  .project-hero { flex-wrap: wrap; }
+  .project-hero .primary { margin-left: auto; }
+  .composer-tools span { display: inline; }
+}
+
+.attachment-status {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-left: 3px solid #ac761b;
+  border-radius: 4px;
+  background: #fff7e7;
+  color: #79521c;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.draft-status { color: #586980; font-size: 12px; margin: 8px 0; }
+.draft-status:empty { display: none; }
+.artifact textarea:focus-visible, .settings textarea:focus-visible {
+  outline: 3px solid #5b95f5;
+  outline-offset: 3px;
+}

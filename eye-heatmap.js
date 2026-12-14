@@ -13,7 +13,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   var IDS = {
     badge: 'eyeheat-badge',
@@ -70,7 +70,13 @@
       maxValueMs: 1000,
       zIndex: 2147483000,
       pauseWhenHidden: false, // si true, ocultar congela la recolección
-      gradient: null          // opcional: {0.25:'blue', 0.55:'lime', ...}
+      gradient: null,         // opcional: {0.25:'blue', 0.55:'lime', ...}
+      // Anclaje de elementos que no viajan con el documento. 'auto' detecta
+      // position:fixed/sticky y contenedores con scroll interno; también se
+      // puede pasar una lista de selectores.
+      anchors: false,
+      anchorExclude: [],
+      maxAnchors: 12
     },
 
     temporal: {
@@ -345,23 +351,28 @@
     '  opacity:.62;',
     '  font-variant-numeric:tabular-nums;',
     '}',
-    '#' + IDS.path + '{',
+    '#' + IDS.path + ',',
+    '[data-eyeheat-anchor-path]{',
     '  pointer-events:none!important;',
     '  display:none;',
     '  overflow:visible;',
     '}',
-    '#' + IDS.path + ' .eyeheat-path-line{',
+    '[data-eyeheat-anchor-layer]{',
+    '  pointer-events:none!important;',
+    '  display:none;',
+    '}',
+    '.eyeheat-path-line{',
     '  fill:none;',
     '  stroke:rgba(255,255,255,.55);',
     '  stroke-width:1.5;',
     '  stroke-linecap:round;',
     '  stroke-linejoin:round;',
     '}',
-    '#' + IDS.path + ' .eyeheat-path-dot{',
+    '.eyeheat-path-dot{',
     '  stroke:#fff;',
     '  stroke-width:1.5;',
     '}',
-    '#' + IDS.path + ' .eyeheat-path-label{',
+    '.eyeheat-path-label{',
     '  fill:#fff;',
     '  font:700 11px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;',
     '  text-anchor:middle;',
@@ -410,7 +421,11 @@
         instance: null,
         loading: null,
         dirty: false,
-        dims: null
+        dims: null,
+        anchors: [],
+        anchorSeq: 0,
+        hitAt: 0,
+        hitResult: null
       },
       temporal: {
         enabled: !!cfg.temporal.enabled,
@@ -424,7 +439,7 @@
         t0: null,
         samples: [],
         fixations: [],
-        cluster: null,
+        clusters: {},
         playhead: 0,
         appliedIndex: 0,
         lastFrame: 0,
@@ -455,6 +470,65 @@
       ? cfg.temporal.speeds.map(function (value) { return Math.max(0.1, Number(value) || 1); })
       : [1, 2, 4];
     state.temporal.speed = speeds[0];
+
+    var anchorAuto = false;
+    var anchorSelectors = [];
+
+    (function initAnchorConfig() {
+      var spec = cfg.heatmap.anchors;
+      if (spec === true || spec === 'auto') {
+        anchorAuto = true;
+      } else if (Array.isArray(spec)) {
+        anchorSelectors = spec.filter(function (selector) {
+          return typeof selector === 'string' && selector.trim();
+        });
+      } else if (typeof spec === 'string' && spec.trim()) {
+        anchorSelectors = [spec.trim()];
+      }
+    })();
+
+    var anchorExclude = Array.isArray(cfg.heatmap.anchorExclude)
+      ? cfg.heatmap.anchorExclude.filter(function (selector) {
+        return typeof selector === 'string' && selector.trim();
+      })
+      : [];
+
+    function isModuleNode(el) {
+      if (!el || !el.closest) return false;
+      return !!el.closest(
+        '#' + IDS.controls + ', #' + IDS.badge + ', #' + IDS.heatmap + ', ' +
+        '#' + IDS.temporal + ', #' + IDS.path + ', ' +
+        '[data-eyeheat-anchor-layer], [data-eyeheat-anchor-path]'
+      );
+    }
+
+    function isWebgazerNode(el) {
+      if (!el || !el.closest) return false;
+      return !!el.closest(
+        '#webgazerVideoContainer, #webgazerFaceOverlay, ' +
+        '#webgazerFaceFeedbackBox, #webgazerGazeDot'
+      );
+    }
+
+    function isAnchorExcluded(el) {
+      if (!el || !el.closest) return false;
+      if (el.closest('[data-eyeheat-ignore]')) return true;
+      for (var i = 0; i < anchorExclude.length; i++) {
+        try {
+          if (el.closest(anchorExclude[i])) return true;
+        } catch (err) { /* selector inválido: se ignora */ }
+      }
+      return false;
+    }
+
+    function describeElement(el) {
+      if (!el) return 'elemento';
+      var tag = String(el.tagName || 'elemento').toLowerCase();
+      if (el.id) return tag + '#' + el.id;
+      var className = typeof el.className === 'string' ? el.className : '';
+      var classes = className.trim().split(/\s+/).filter(Boolean).slice(0, 2);
+      return tag + (classes.length ? '.' + classes.join('.') : '');
+    }
 
     function reportError(err) {
       try {
