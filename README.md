@@ -18,7 +18,9 @@ IHC/
 ├── webgazer.js                    # WebGazer 3.5.3
 ├── eye-heatmap.js                 # este módulo (único archivo necesario)
 ├── vendor/
-│   └── heatmap.min.js             # heatmap.js 2.0.5
+│   ├── heatmap.min.js             # heatmap.js 2.0.5
+│   ├── html2canvas.min.js         # captura local de la página para exportar PNG
+│   └── html2canvas.LICENSE.txt    # licencia MIT de html2canvas
 ├── mediapipe/
 │   └── face_mesh/                 # assets de MediaPipe (~17 MB)
 ├── demo.html                      # página de prueba, NO forma parte del módulo
@@ -85,6 +87,7 @@ Uso con configuración:
 |---|---|---|
 | `webgazerUrl` | `./webgazer.js` junto al módulo | Script de WebGazer |
 | `heatmapUrl` | `./vendor/heatmap.min.js` | heatmap.js (carga perezosa) |
+| `html2canvasUrl` | `./vendor/html2canvas.min.js` | html2canvas 1.4.1 (solo al exportar PNG) |
 | `faceMeshSolutionPath` | `./mediapipe/face_mesh` | Assets de MediaPipe |
 
 También se puede apuntar `faceMeshSolutionPath` a un CDN:
@@ -189,7 +192,7 @@ eh.heatmap.hide();
 await eh.heatmap.toggle();
 eh.heatmap.isVisible();
 eh.heatmap.clear();
-eh.heatmap.exportPNG('heatmap.png');
+await eh.heatmap.exportPNG('heatmap.png'); // Página con el heatmap superpuesto
 
 // Temporalidad y ruta de fijaciones
 eh.temporal.show();
@@ -206,6 +209,9 @@ eh.temporal.setSpeed(2);
 eh.temporal.showPath(true);
 eh.temporal.getDuration();
 eh.temporal.getFixations();   // [{ order, x, y, start, end, duration }]
+eh.temporal.getPoints();      // Copia de las predicciones con coordenadas y tiempos
+eh.temporal.exportCSV('eye-tracking-puntos.csv');
+await eh.temporal.importCSV(csvText, 'sesion.csv'); // Reemplaza el registro y abre su reproducción
 eh.temporal.clear();
 
 // Calibración y tracking
@@ -281,7 +287,7 @@ Al volver a mostrar se restauran individualmente `showVideo`, `showFaceOverlay` 
 - Al hacer scroll, el overlay se mueve con el contenido: si miras una tarjeta y bajas, el calor se queda sobre esa tarjeta.
 - La cámara, el badge y los controles siguen fijos en pantalla; solo se mueve el heatmap.
 - El peso de cada punto es la **duración de la fijación** en ms, limitada por `maxValueMs`.
-- `exportPNG()` exporta el heatmap de **toda la página**.
+- `await exportPNG()` descarga un PNG de **toda la página actual con el heatmap superpuesto**, sin la cámara, los controles ni la ruta de fijaciones. Devuelve una promesa con la URL de datos del PNG (`null` si no hay heatmap).
 
 ### Modo viewport
 
@@ -298,6 +304,24 @@ Mantiene el comportamiento anterior: overlay fijo del tamaño de la pantalla y c
 - Al mostrar o cambiar el tamaño del documento se recalcula la geometría y se hace `configure()` + `repaint()`, conservando lo acumulado.
 - `clear()` vacía los datos y reinicia la conexión entre muestras.
 - Un `ResizeObserver` detecta contenido que crece después de arrancar (imágenes, listas, scroll infinito).
+
+### Exportación PNG
+
+- El botón **PNG** captura la página y añade el calor acumulado, incluso si el overlay está oculto. En modo `viewport` solo captura la pantalla actual.
+- Debajo de la captura añade un resumen con fecha UTC, tiempo de sesión, duración del registro de mirada e instante mostrado del heatmap, en formato `HH:MM:SS.mmm`.
+- La captura se procesa localmente con `vendor/html2canvas.min.js` (html2canvas 1.4.1, MIT), cargado al exportar. No se envían imágenes a un servidor. La ruta se puede configurar mediante `html2canvasUrl`.
+- Se conserva el contenido visible de los contenedores con scroll interno; no se expanden sus áreas ocultas ni se reconstruyen páginas o estados anteriores de la sesión.
+- La cámara y la interfaz del módulo quedan fuera de la imagen. El botón muestra **Exportando...** mientras trabaja y vuelve a habilitarse al terminar.
+- Las imágenes externas necesitan permitir CORS para aparecer. Vídeos, iframes externos y algunos efectos CSS pueden no reproducirse fielmente; documentos muy grandes están sujetos al límite de canvas del navegador.
+
+### Abrir un PNG
+
+1. Pulsa **Abrir PNG** en los controles de eye tracking.
+2. Selecciona el archivo en **Archivo PNG**. Se procesa localmente, sin subirlo a un servidor.
+3. Usa **+**, **-**, **Ajustar** o **100%** para cambiar el zoom. Con la imagen ampliada puedes desplazarte con las barras, la rueda, el panel táctil o gestos táctiles.
+4. Cierra con **Cerrar** o `Escape` para volver a la página. El foco regresa al botón que abrió el visor.
+
+El visor acepta PNG válidos de hasta 50 MB y conserva la imagen abierta hasta reemplazarla o cerrar la página. Es una imagen estática: no importa el CSV, no reconstruye las fijaciones ni permite reproducir los tiempos. El heatmap y los datos existentes no se reemplazan. Mientras el visor está abierto se omiten las predicciones de mirada para no contaminar el registro; al cerrarlo se reanuda la recolección sin atribuir ese intervalo al punto anterior.
 
 ### Límites del modo documento
 
@@ -334,6 +358,41 @@ La ruta no dibuja cada muestra cruda de WebGazer: agrupa muestras cercanas en **
 - La línea que une los círculos representa los saltos entre fijaciones.
 - Se etiquetan como máximo `maxLabels` números; si hay más fijaciones, se etiqueta una de cada N para no saturar.
 
+### CSV de puntos observados
+
+Con `temporal.enabled: true` (por defecto), cada predicción válida se registra automáticamente, incluida la primera y la última. El botón **CSV** descarga `eye-tracking-puntos.csv`, independiente del CSV de casos de QA. No requiere abrir **Tiempo** ni marcar tareas.
+
+| Columna | Contenido |
+|---|---|
+| `Sesion_inicio_UTC` | Fecha de inicio del seguimiento en formato ISO UTC |
+| `Punto` | Número secuencial de la predicción |
+| `Fecha_UTC` | Fecha y hora de recepción de ese punto |
+| `Tiempo_sesion_ms` | Milisegundos desde que el seguimiento estuvo listo, medidos con reloj monotónico |
+| `Intervalo_siguiente_ms` | Tiempo hasta la siguiente predicción válida y consecutiva |
+| `X_viewport`, `Y_viewport` | Coordenadas originales en la pantalla, en píxeles CSS |
+| `Scroll_X`, `Scroll_Y` | Desplazamiento de la ventana al recibir el punto |
+| `X_documento`, `Y_documento` | Coordenadas de documento: viewport más scroll |
+| `Modo_heatmap` | `document` o `viewport` |
+| `Puntos_descartados` | Cantidad de puntos antiguos eliminados por el límite de memoria |
+
+Los tiempos se exportan en milisegundos con tres decimales. El intervalo no es una duración de fijación clínica ni se limita al peso máximo del heatmap. Se deja vacío para el último punto y cuando se pierde la detección o se pausa el seguimiento, para no atribuir ese hueco al punto anterior. La exportación incluye todos los puntos retenidos, aunque estés reproduciendo un instante anterior.
+
+El registro es local y permanece en memoria hasta **Limpiar**, recargar o cerrar la página: descarga el CSV para conservarlo. Respeta `maxSamples`, con poda por lotes al superar ese límite en 500 puntos; la columna `Puntos_descartados` indica si el archivo ya no contiene el inicio completo. Los puntos nuevos se siguen guardando al ocultar el heatmap, salvo si `pauseWhenHidden` está activado.
+
+### Importar CSV y reconstruir la sesión
+
+1. Pulsa **Abrir CSV** y selecciona `eye-tracking-puntos.csv` exportado por este módulo.
+2. Si ya tienes un registro, confirma su reemplazo; expórtalo antes si quieres conservarlo. Un archivo inválido no reemplaza los datos existentes.
+3. Se dibuja el calor acumulado sobre la página y se abre **Tiempo**. Usa reproducir/pausar, el slider, la velocidad y **Ruta** para explorar la sesión.
+4. El panel muestra el archivo, el número de puntos y, según el cursor, las coordenadas, el tiempo de sesión y el intervalo del punto seleccionado. Los tiempos se muestran con milisegundos.
+5. **Volver en vivo** descarta la revisión importada e inicia un registro nuevo. Cerrar solo el panel mantiene la sesión importada y su heatmap.
+
+El archivo se procesa localmente y también puede revisarse si falla el permiso de cámara. Durante la revisión no se agregan predicciones de la cámara a los datos importados. El modo de coordenadas (`document` o `viewport`) se toma del CSV y se restaura al volver en vivo. El CSV puede volver a exportarse sin perder su fecha de sesión original, y el PNG puede capturar el resultado reconstruido.
+
+El calor usa el intervalo de cada punto como peso, limitado por `maxValueMs` igual que durante la captura. No se inventa duración para puntos sin intervalo; esos puntos siguen disponibles en la consulta temporal aunque no añadan calor. La reproducción comienza en el primer punto conservado: el panel también muestra su tiempo original relativo a la sesión. Los huecos sin detección se conservan sin añadir calor.
+
+**El CSV no contiene una captura de pantalla ni el historial de navegación.** Abre la misma pantalla, con el mismo contenido y tamaño que durante la captura para que el calor coincida. No se escala ni se reconstruye automáticamente una página histórica. Solo se admite el esquema del CSV de eye tracking, no el de casos QA; se validan tiempos, coordenadas y sesión antes de importarlo. Límites de importación: 50 MB y 100 000 puntos.
+
 ### Reproducción y scroll
 
 - En modo documento, cada muestra ya incluye el scroll (`x + scrollX`, `y + scrollY`). La reproducción no necesita mover la página: el heatmap y la ruta se reconstruyen sobre el contenido y se mueven con él.
@@ -354,7 +413,7 @@ La ruta no dibuja cada muestra cruda de WebGazer: agrupa muestras cercanas en **
 - La última fijación puede ser provisional: se está construyendo y se actualiza en vivo.
 - La ruta y la reproducción usan el mismo espacio de coordenadas que el heatmap (`document` o `viewport`).
 - En modo documento se aplican los mismos límites de scroll: no se siguen cabeceras `fixed`/`sticky`, scroll interno de contenedores ni iframes.
-- `temporal.clear()` borra muestras, fijaciones y ruta; `heatmap.clear()` hace lo mismo, porque comparten la misma sesión.
+- `temporal.clear()` borra muestras, puntos del CSV, fijaciones y ruta; `heatmap.clear()` hace lo mismo, porque comparten la misma sesión.
 
 ---
 

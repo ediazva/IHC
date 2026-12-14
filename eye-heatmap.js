@@ -21,6 +21,8 @@
     heatmap: 'eyeheat-heatmap',
     path: 'eyeheat-path',
     temporal: 'eyeheat-temporal',
+    viewer: 'eyeheat-viewer',
+    csvFile: 'eyeheat-csv-file',
     styles: 'eyeheat-styles'
   };
 
@@ -48,6 +50,7 @@
     // que el módulo funciona igual desde cualquier página.
     webgazerUrl: BASE + 'webgazer.js',
     heatmapUrl: BASE + 'vendor/heatmap.min.js',
+    html2canvasUrl: BASE + 'vendor/html2canvas.min.js',
     faceMeshSolutionPath: BASE + 'mediapipe/face_mesh',
 
     camera: {
@@ -282,6 +285,9 @@
     '  bottom:16px;',
     '  z-index:2147483647;',
     '  display:flex;',
+    '  flex-wrap:wrap;',
+    '  max-width:calc(100vw - 32px);',
+    '  box-sizing:border-box;',
     '  gap:6px;',
     '  padding:6px;',
     '  border-radius:12px;',
@@ -301,6 +307,8 @@
     '#' + IDS.controls + ' button:hover{background:rgba(255,255,255,.22);}',
     '#' + IDS.controls + ' button[aria-pressed="false"]{opacity:.45;}',
     '#' + IDS.controls + ' button:focus-visible{outline:2px solid #fff;outline-offset:2px;}',
+    '#' + IDS.controls + ' [data-eyeheat-import-status]{flex-basis:100%;max-width:500px;margin:0;color:#fff;font:12px/1.4 system-ui;}',
+    '#' + IDS.controls + ' [data-eyeheat-import-status]:empty{display:none;}',
     '#' + IDS.temporal + '{',
     '  position:fixed;',
     '  left:50%;',
@@ -312,6 +320,9 @@
     '  flex-wrap:wrap;',
     '  gap:8px;',
     '  max-width:calc(100vw - 32px);',
+    '  width:max-content;',
+    '  box-sizing:border-box;',
+    '  overflow:auto;',
     '  padding:8px 10px;',
     '  border-radius:12px;',
     '  background:rgba(17,17,17,.9);',
@@ -351,6 +362,7 @@
     '  opacity:.62;',
     '  font-variant-numeric:tabular-nums;',
     '}',
+    '#' + IDS.temporal + ' [data-eyeheat-source],#' + IDS.temporal + ' [data-eyeheat-point]{flex-basis:100%;max-width:650px;overflow-wrap:anywhere;line-height:1.5;}',
     '#' + IDS.path + ',',
     '[data-eyeheat-anchor-path]{',
     '  pointer-events:none!important;',
@@ -361,6 +373,27 @@
     '  pointer-events:none!important;',
     '  display:none;',
     '}',
+    '#' + IDS.viewer + '{box-sizing:border-box;width:min(1100px,calc(100vw - 32px));',
+    'height:min(850px,calc(100dvh - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);',
+    'padding:0;border:1px solid #ccd5e4;border-radius:14px;background:#fff;color:#172033;',
+    'font:14px/1.5 system-ui;overflow:hidden;}',
+    '#' + IDS.viewer + '[open]{display:flex;flex-direction:column;}',
+    '#' + IDS.viewer + '::backdrop{background:rgba(10,18,32,.7);}',
+    '#' + IDS.viewer + ' header{display:flex;align-items:center;justify-content:space-between;gap:12px;',
+    'padding:12px 16px;border-bottom:1px solid #dce3ee;}',
+    '#' + IDS.viewer + ' h2{margin:0;font:700 18px/1.4 system-ui;}',
+    '#' + IDS.viewer + ' .eyeheat-viewer-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px;}',
+    '#' + IDS.viewer + ' input{max-width:100%;min-width:0;color:inherit;font:inherit;}',
+    '#' + IDS.viewer + ' button{padding:7px 12px;border:1px solid #bdcbe0;border-radius:7px;',
+    'background:#edf2ff;color:#183566;font:600 13px system-ui;cursor:pointer;}',
+    '#' + IDS.viewer + ' button:disabled{opacity:.5;cursor:default;}',
+    '#' + IDS.viewer + ' :focus-visible{outline:2px solid #315de0;outline-offset:2px;}',
+    '#' + IDS.viewer + ' output{min-width:48px;font-variant-numeric:tabular-nums;}',
+    '#' + IDS.viewer + ' .eyeheat-viewer-stage{flex:1;min-height:0;overflow:auto;padding:16px;',
+    'background:repeating-conic-gradient(#e5eaf2 0% 25%,#f4f6fa 0% 50%) 0/20px 20px;}',
+    '#' + IDS.viewer + ' img{display:block;max-width:none;max-height:none;height:auto;margin:0 auto;}',
+    '#' + IDS.viewer + ' img[hidden]{display:none;}',
+    '#' + IDS.viewer + ' p{margin:0;padding:10px 16px;overflow-wrap:anywhere;}',
     '.eyeheat-path-line{',
     '  fill:none;',
     '  stroke:rgba(255,255,255,.55);',
@@ -438,6 +471,10 @@
         speed: 1,
         t0: null,
         samples: [],
+        points: [],
+        pointSequence: 0,
+        droppedPoints: 0,
+        imported: null,
         fixations: [],
         clusters: {},
         playhead: 0,
@@ -457,11 +494,19 @@
       },
       prevVisibility: null
     };
+    var sessionClock = null;
+    var sessionStartedAt = null;
 
     var lastGaze = null;
+    var lastObservedPoint = null;
     var lastClock = 0;
     var badgeTimer = 0;
     var resizeRaf = 0;
+    var exportPromise = null;
+    var pngURL = null;
+    var pngZoom = 1;
+    var pngLoadId = 0;
+    var csvLoadId = 0;
     var cleanupFns = [];
     var heatOrigin = { x: 0, y: 0 };
     var pathOrigin = { x: 0, y: 0 };
@@ -781,7 +826,16 @@
       return (minutes < 10 ? '0' : '') + minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
     }
 
+    function formatDuration(ms) {
+      var value = Math.max(0, Math.round(ms));
+      return String(Math.floor(value / 3600000)).padStart(2, '0') + ':' +
+        String(Math.floor(value / 60000) % 60).padStart(2, '0') + ':' +
+        String(Math.floor(value / 1000) % 60).padStart(2, '0') + '.' +
+        String(value % 1000).padStart(3, '0');
+    }
+
     function temporalDuration() {
+      if (state.temporal.imported) return state.temporal.imported.duration;
       var samples = state.temporal.samples;
       return samples.length ? samples[samples.length - 1].t : 0;
     }
@@ -939,6 +993,171 @@
         schedulePathRender();
       }
       return rec;
+    }
+
+    function recordObservedPoint(data) {
+      var t = state.temporal;
+      if (!t.enabled) return;
+      var elapsed = Math.max(0, nowMs() - sessionClock);
+      var scroll = scrollPos();
+      var point = {
+        id: ++t.pointSequence,
+        timestamp: new Date().toISOString(),
+        sessionMs: elapsed,
+        intervalMs: null,
+        viewportX: data.x,
+        viewportY: data.y,
+        scrollX: scroll.x,
+        scrollY: scroll.y,
+        documentX: data.x + scroll.x,
+        documentY: data.y + scroll.y
+      };
+      if (lastObservedPoint) {
+        lastObservedPoint.intervalMs = Math.max(0, elapsed - lastObservedPoint.sessionMs);
+      }
+      lastObservedPoint = point;
+      t.points.push(point);
+      var max = Math.max(200, Number(cfg.temporal.maxSamples) || 30000);
+      if (t.points.length > max + 500) {
+        var drop = t.points.length - max;
+        t.points.splice(0, drop);
+        t.droppedPoints += drop;
+      }
+      if (t.points.length === 1) syncControls();
+    }
+
+    async function importGazeCSV(text, filename) {
+      if (state.destroyed || !cfg.temporal.enabled) throw new Error('El registro temporal no está disponible.');
+      var request = ++csvLoadId;
+      if (typeof text !== 'string' || text.length > 50 * 1024 * 1024) throw new Error('El CSV debe ser texto de hasta 50 MB.');
+      // Parser de CSV con BOM, campos entre comillas y saltos de línea CRLF/LF.
+      var rows = [], row = [], field = '', quoted = false, closed = false;
+      text = text.replace(/^\uFEFF/, '');
+      for (var i = 0; i <= text.length; i++) {
+        var char = text[i];
+        if (quoted) {
+          if (char === undefined) throw new Error('El CSV tiene comillas sin cerrar.');
+          if (char === '"') {
+            if (text[i + 1] === '"') { field += '"'; i++; }
+            else { quoted = false; closed = true; }
+          } else field += char;
+        } else if (char === ',' || char === '\r' || char === '\n' || char === undefined) {
+          row.push(field); field = ''; closed = false;
+          if (char !== ',') {
+            if (row.some(function (value) { return value !== ''; })) rows.push(row);
+            row = [];
+            if (char === '\r' && text[i + 1] === '\n') i++;
+            if (rows.length > 100001) throw new Error('El CSV supera el límite de 100 000 puntos.');
+          }
+        } else if (char === '"' && field === '' && !closed) quoted = true;
+        else {
+          if (closed || char === '"') throw new Error('El CSV tiene un campo mal formado.');
+          field += char;
+        }
+      }
+      if (rows.length < 2) throw new Error('El CSV no contiene puntos observados.');
+      var headers = rows.shift();
+      var required = ['Sesion_inicio_UTC', 'Punto', 'Fecha_UTC', 'Tiempo_sesion_ms',
+        'Intervalo_siguiente_ms', 'X_viewport', 'Y_viewport', 'Scroll_X', 'Scroll_Y',
+        'X_documento', 'Y_documento', 'Modo_heatmap', 'Puntos_descartados'];
+      if (new Set(headers).size !== headers.length || required.some(function (key) { return headers.indexOf(key) < 0; })) {
+        throw new Error('Usa el CSV de puntos del eye tracking, no el CSV de casos de prueba.');
+      }
+      var mode, startedAt, dropped;
+      var points = rows.map(function (values, index) {
+        function value(key) { return values[headers.indexOf(key)]; }
+        function number(key) {
+          var raw = value(key);
+          if (!raw || !raw.trim() || !Number.isFinite(Number(raw))) throw new Error('Número inválido en la fila ' + (index + 2) + ': ' + key);
+          return Number(raw);
+        }
+        if (values.length !== headers.length) throw new Error('Cantidad de columnas inválida en la fila ' + (index + 2));
+        var rowMode = value('Modo_heatmap');
+        var rowStart = value('Sesion_inicio_UTC');
+        var rowDropped = number('Puntos_descartados');
+        if (!/^(document|viewport)$/.test(rowMode) || !Number.isFinite(Date.parse(rowStart)) ||
+            !Number.isFinite(Date.parse(value('Fecha_UTC'))) || !Number.isInteger(rowDropped) || rowDropped < 0) {
+          throw new Error('Metadatos inválidos en la fila ' + (index + 2));
+        }
+        if (index === 0) { mode = rowMode; startedAt = rowStart; dropped = rowDropped; }
+        if (mode !== rowMode || startedAt !== rowStart || dropped !== rowDropped) throw new Error('El CSV mezcla sesiones o modos diferentes.');
+        var point = {
+          id: number('Punto'), timestamp: value('Fecha_UTC'), sessionMs: number('Tiempo_sesion_ms'),
+          intervalMs: value('Intervalo_siguiente_ms') === '' ? null : number('Intervalo_siguiente_ms'),
+          viewportX: number('X_viewport'), viewportY: number('Y_viewport'),
+          scrollX: number('Scroll_X'), scrollY: number('Scroll_Y'),
+          documentX: number('X_documento'), documentY: number('Y_documento')
+        };
+        if (!Number.isInteger(point.id) || point.id < 1 || point.sessionMs < 0 || point.intervalMs < 0 ||
+            [point.viewportX, point.viewportY, point.documentX, point.documentY].some(function (coordinate) { return Math.abs(coordinate) > 100000; })) {
+          throw new Error('Punto fuera de rango en la fila ' + (index + 2));
+        }
+        return point;
+      });
+      var first = points[0], last = points[points.length - 1];
+      var samples = [];
+      points.forEach(function (point, index) {
+        var next = points[index + 1];
+        if (next && (next.sessionMs < point.sessionMs || next.id <= point.id)) throw new Error('Los puntos deben estar ordenados por tiempo y número.');
+        if (point.intervalMs !== null && (!next || Math.abs(point.intervalMs - (next.sessionMs - point.sessionMs)) > 0.01)) {
+          throw new Error('El intervalo de un punto no coincide con el siguiente.');
+        }
+        if (point.intervalMs > 0) samples.push({
+          t: next.sessionMs - first.sessionMs,
+          x: Math.round(mode === 'document' ? point.documentX : point.viewportX),
+          y: Math.round(mode === 'document' ? point.documentY : point.viewportY),
+          value: Math.max(1, Math.min(Math.round(point.intervalMs), cfg.heatmap.maxValueMs))
+        });
+      });
+      await ensureHeatmap();
+      if (state.destroyed || request !== csvLoadId) throw new Error('Importación cancelada.');
+      var liveMode = state.temporal.imported ? state.temporal.imported.liveMode : heatMode();
+      temporalClear();
+      var t = state.temporal;
+      t.imported = { name: filename || 'CSV importado', mode: mode, startedAt: startedAt,
+        startMs: first.sessionMs, duration: last.sessionMs - first.sessionMs, liveMode: liveMode };
+      cfg.heatmap.mode = mode;
+      t.points = points;
+      t.pointSequence = last.id;
+      t.droppedPoints = dropped;
+      t.samples = samples;
+      recomputeFixations();
+      state.heat.visible = true;
+      applyHeat();
+      heatRebuild(samples.length);
+      t.appliedIndex = samples.length;
+      openTemporal();
+      return controller.temporal.getState();
+    }
+
+    function openCSVPicker() {
+      var input = document.getElementById(IDS.csvFile);
+      if (!input) {
+        input = document.createElement('input');
+        input.id = IDS.csvFile;
+        input.type = 'file';
+        input.accept = '.csv,text/csv';
+        input.hidden = true;
+        input.addEventListener('change', async function () {
+          var file = input.files[0]; input.value = '';
+          if (!file) return;
+          var status = document.querySelector('[data-eyeheat-import-status]');
+          var request = ++csvLoadId;
+          try {
+            if (file.size > 50 * 1024 * 1024) throw new Error('El CSV supera el límite de 50 MB.');
+            if (state.temporal.points.length && !global.confirm('Importar reemplaza el registro actual. Descarga su CSV antes si quieres conservarlo. ¿Continuar?')) return;
+            status.textContent = 'Importando CSV...';
+            var text = await file.text();
+            if (state.destroyed || request !== csvLoadId) return;
+            await importGazeCSV(text, file.name);
+            status.textContent = '';
+          } catch (err) {
+            if (!state.destroyed) status.textContent = err.message || 'No se pudo importar el CSV.';
+          }
+        });
+        document.body.appendChild(input);
+      }
+      input.click();
     }
 
     function truncatedCluster(cutoff) {
@@ -1154,6 +1373,12 @@
 
       makeButton('live', 'Ahora', 'Volver al final y seguir en vivo');
       makeButton('close', '×', 'Cerrar', 'Cerrar panel');
+      var source = document.createElement('span');
+      source.dataset.eyeheatSource = '';
+      panel.appendChild(source);
+      var point = document.createElement('span');
+      point.dataset.eyeheatPoint = '';
+      panel.appendChild(point);
 
       document.body.appendChild(panel);
 
@@ -1186,6 +1411,11 @@
       var open = t.visible && !state.uiAllHidden && !state.controlsSuppressed && !state.destroyed;
       panel.classList.toggle('eyeheat-open', open);
       if (!open) return;
+      var dock = document.getElementById(IDS.controls);
+      var bottom = dock && dock.getBoundingClientRect().height
+        ? Math.max(16, global.innerHeight - dock.getBoundingClientRect().top + 8) : 16;
+      panel.style.bottom = bottom + 'px';
+      panel.style.maxHeight = 'calc(100dvh - ' + (bottom + 16) + 'px)';
 
       var duration = temporalDuration();
       var playhead = t.active ? Math.min(t.playhead, duration) : duration;
@@ -1200,8 +1430,29 @@
         slider.max = String(Math.max(1, Math.round(duration)));
         slider.value = String(Math.max(0, Math.round(playhead)));
       }
-      if (clock) clock.textContent = formatTime(playhead);
-      if (durationEl) durationEl.textContent = formatTime(duration);
+      if (clock) clock.textContent = t.imported ? formatDuration(playhead) : formatTime(playhead);
+      if (durationEl) durationEl.textContent = t.imported ? formatDuration(duration) : formatTime(duration);
+      var live = panel.querySelector('[data-eyeheat-temporal="live"]');
+      live.textContent = t.imported ? 'Volver en vivo' : 'Ahora';
+      var source = panel.querySelector('[data-eyeheat-source]');
+      var pointInfo = panel.querySelector('[data-eyeheat-point]');
+      source.hidden = pointInfo.hidden = !t.imported;
+      if (t.imported) {
+        source.textContent = t.imported.name + ' | ' + t.points.length + ' puntos | ' + t.imported.mode +
+          (t.droppedPoints ? ' | ' + t.droppedPoints + ' puntos anteriores descartados' : '') +
+          ' | Sobre la página actual; usa el tamaño y contenido originales.';
+        var low = 0, high = t.points.length;
+        while (low < high) {
+          var mid = (low + high) >> 1;
+          if (t.points[mid].sessionMs <= t.imported.startMs + playhead) low = mid + 1;
+          else high = mid;
+        }
+        var selected = t.points[Math.max(0, low - 1)];
+        pointInfo.textContent = 'Punto ' + selected.id + ' | x: ' + (t.imported.mode === 'document' ? selected.documentX : selected.viewportX) +
+          ', y: ' + (t.imported.mode === 'document' ? selected.documentY : selected.viewportY) +
+          ' | Tiempo de sesión: ' + formatDuration(selected.sessionMs) + ' | Intervalo siguiente: ' +
+          (selected.intervalMs === null ? 'Sin dato' : formatDuration(selected.intervalMs));
+      }
       if (play) {
         play.textContent = t.playing ? '❚❚' : '▶';
         play.setAttribute('aria-label', t.playing ? 'Pausar' : 'Reproducir');
@@ -1224,8 +1475,18 @@
 
     function temporalClear() {
       var t = state.temporal;
+      if (t.imported) {
+        cfg.heatmap.mode = t.imported.liveMode;
+        t.imported = null;
+        sessionClock = nowMs();
+        sessionStartedAt = new Date().toISOString();
+      }
       cancelTemporalRaf();
       t.samples = [];
+      t.points = [];
+      t.pointSequence = 0;
+      t.droppedPoints = 0;
+      lastObservedPoint = null;
       t.fixations = [];
       t.cluster = null;
       t.t0 = null;
@@ -1244,6 +1505,8 @@
       }
       renderPath();
       syncTemporalPanel();
+      syncControls();
+      if (state.heat.visible) applyHeat();
     }
 
     function openTemporal() {
@@ -1364,6 +1627,7 @@
     function toLiveTemporal() {
       var t = state.temporal;
       if (!t.enabled) return controller;
+      if (t.imported) temporalClear();
       t.playing = false;
       cancelTemporalRaf();
       var duration = temporalDuration();
@@ -1475,6 +1739,94 @@
 
     // ----------------------------------------------------------------- controls
 
+    function zoomPNG(value) {
+      var viewer = document.getElementById(IDS.viewer);
+      if (!viewer) return;
+      var image = viewer.querySelector('img');
+      if (image.hidden) return;
+      var stage = viewer.querySelector('.eyeheat-viewer-stage');
+      if (value === 'fit') {
+        value = Math.min(1, (stage.clientWidth - 32) / image.naturalWidth,
+          (stage.clientHeight - 32) / image.naturalHeight);
+      }
+      pngZoom = Math.min(8, Math.max(0.01, Number(value) || 1));
+      image.style.width = Math.max(1, Math.round(image.naturalWidth * pngZoom)) + 'px';
+      viewer.querySelector('output').textContent = Math.round(pngZoom * 100) + '%';
+    }
+
+    function openPNGViewer() {
+      if (state.destroyed) return;
+      var viewer = document.getElementById(IDS.viewer);
+      if (!viewer) {
+        viewer = document.createElement('dialog');
+        viewer.id = IDS.viewer;
+        viewer.setAttribute('aria-labelledby', 'eyeheat-viewer-title');
+        viewer.innerHTML = '<header><h2 id="eyeheat-viewer-title">Visor de PNG</h2>' +
+          '<button type="button" data-eyeheat-viewer="close" autofocus>Cerrar</button></header>' +
+          '<div class="eyeheat-viewer-tools"><label for="eyeheat-png-file">Archivo PNG</label>' +
+          '<input id="eyeheat-png-file" type="file" accept="image/png,.png">' +
+          '<button type="button" data-eyeheat-viewer="out" aria-label="Reducir zoom" disabled>-</button>' +
+          '<output aria-label="Nivel de zoom">100%</output>' +
+          '<button type="button" data-eyeheat-viewer="in" aria-label="Ampliar zoom" disabled>+</button>' +
+          '<button type="button" data-eyeheat-viewer="fit" disabled>Ajustar</button>' +
+          '<button type="button" data-eyeheat-viewer="actual" disabled>100%</button></div>' +
+          '<p role="status" aria-live="polite">Selecciona un PNG para visualizarlo.</p>' +
+          '<div class="eyeheat-viewer-stage" tabindex="0" role="region" aria-label="Imagen PNG; desplázate para explorar">' +
+          '<img hidden alt="PNG importado con la página y el mapa de calor"></div>' +
+          '<p>Imagen estática. No recupera los puntos ni permite reproducir la mirada. No se registran puntos mientras este visor está abierto.</p>';
+        viewer.querySelector('input').addEventListener('change', async function (event) {
+          var file = event.target.files[0];
+          event.target.value = '';
+          if (!file) return;
+          var request = ++pngLoadId;
+          var status = viewer.querySelector('[role="status"]');
+          var url = null;
+          status.textContent = 'Abriendo imagen...';
+          try {
+            if (file.size > 50 * 1024 * 1024) throw new Error('El PNG supera el límite de 50 MB.');
+            var signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+            if (![137, 80, 78, 71, 13, 10, 26, 10].every(function (byte, i) { return signature[i] === byte; })) {
+              throw new Error('El archivo seleccionado no es un PNG válido.');
+            }
+            url = URL.createObjectURL(file);
+            var decoded = new Image();
+            decoded.src = url;
+            await decoded.decode();
+            if (state.destroyed || request !== pngLoadId || !viewer.open) return;
+            var image = viewer.querySelector('img');
+            var previousURL = pngURL;
+            image.src = url;
+            image.hidden = false;
+            pngURL = url;
+            url = null;
+            if (previousURL) URL.revokeObjectURL(previousURL);
+            status.textContent = file.name + ' | ' + decoded.naturalWidth + ' × ' + decoded.naturalHeight + ' px';
+            viewer.querySelectorAll('[data-eyeheat-viewer]').forEach(function (button) { button.disabled = false; });
+            var stage = viewer.querySelector('.eyeheat-viewer-stage');
+            stage.scrollTo(0, 0);
+            await image.decode();
+            if (!state.destroyed && request === pngLoadId && viewer.open) zoomPNG('fit');
+          } catch (err) {
+            if (!state.destroyed && request === pngLoadId && viewer.open) {
+              status.textContent = err.message || 'No se pudo abrir el PNG.';
+            }
+          } finally {
+            if (url) URL.revokeObjectURL(url);
+          }
+        });
+        viewer.addEventListener('close', function () {
+          pngLoadId++;
+          lastGaze = null;
+          lastObservedPoint = null;
+        });
+        viewer.addEventListener('keydown', function (event) { event.stopPropagation(); });
+        document.body.appendChild(viewer);
+      }
+      if (!viewer.open) viewer.showModal();
+      lastGaze = null;
+      lastObservedPoint = null;
+    }
+
     function ensureControls() {
       if (state.destroyed) return null;
       var dock = document.getElementById(IDS.controls);
@@ -1490,10 +1842,13 @@
       ];
       if (cfg.temporal.enabled) {
         items.push(['temporal', 'Tiempo', 'Línea temporal, reproducción y ruta de la mirada']);
+        items.push(['csv', 'CSV', 'Descargar coordenadas y tiempos de cada punto observado']);
+        items.push(['open-csv', 'Abrir CSV', 'Reconstruir el heatmap y reproducir los tiempos de un CSV']);
       }
       items.push(
         ['clear', 'Limpiar', 'Vaciar los datos del mapa de calor y de la sesión temporal'],
-        ['export', 'PNG', 'Descargar el mapa de calor como imagen']
+        ['export', 'PNG', 'Descargar la página con el mapa de calor superpuesto'],
+        ['open-png', 'Abrir PNG', 'Visualizar un PNG local con zoom y desplazamiento']
       );
 
       items.forEach(function (item) {
@@ -1506,6 +1861,10 @@
       });
 
       document.body.appendChild(dock);
+      var importStatus = document.createElement('p');
+      importStatus.dataset.eyeheatImportStatus = '';
+      importStatus.setAttribute('role', 'status');
+      dock.appendChild(importStatus);
       syncControls();
       return dock;
     }
@@ -1519,6 +1878,8 @@
       if (cameraButton) cameraButton.setAttribute('aria-pressed', String(!!state.camera.visible));
       if (heatButton) heatButton.setAttribute('aria-pressed', String(!!state.heat.visible));
       if (temporalButton) temporalButton.setAttribute('aria-pressed', String(!!state.temporal.visible));
+      var csvButton = dock.querySelector('[data-eyeheat-action="csv"]');
+      if (csvButton) csvButton.disabled = !state.temporal.points.length;
     }
 
     function handleAction(action) {
@@ -1531,7 +1892,13 @@
       } else if (action === 'clear') {
         controller.heatmap.clear();
       } else if (action === 'export') {
-        controller.heatmap.exportPNG();
+        controller.heatmap.exportPNG().catch(reportError);
+      } else if (action === 'csv') {
+        controller.temporal.exportCSV();
+      } else if (action === 'open-png') {
+        openPNGViewer();
+      } else if (action === 'open-csv') {
+        openCSVPicker();
       }
     }
 
@@ -1555,7 +1922,7 @@
     function isOurUI(target) {
       if (!target || !target.closest) return false;
       return !!target.closest('#' + IDS.controls + ', #' + IDS.badge + ', ' +
-        '#' + IDS.heatmap + ', #' + IDS.temporal + ', #' + IDS.path);
+        '#' + IDS.heatmap + ', #' + IDS.temporal + ', #' + IDS.path + ', #' + IDS.viewer);
     }
 
     // Se registra antes de begin() para ejecutarse antes que el listener de
@@ -1563,6 +1930,21 @@
     function uiClickCapture(event) {
       var target = event.target;
       if (!target || !target.closest) return;
+
+      var viewer = document.getElementById(IDS.viewer);
+      if (viewer && viewer.contains(target)) {
+        event.stopImmediatePropagation();
+        var viewerButton = target.closest('[data-eyeheat-viewer]');
+        if (viewerButton && !viewerButton.disabled) {
+          var viewerAction = viewerButton.getAttribute('data-eyeheat-viewer');
+          if (viewerAction === 'close') viewer.close();
+          if (viewerAction === 'in') zoomPNG(pngZoom * 1.25);
+          if (viewerAction === 'out') zoomPNG(pngZoom / 1.25);
+          if (viewerAction === 'fit') zoomPNG('fit');
+          if (viewerAction === 'actual') zoomPNG(1);
+        }
+        return;
+      }
 
       var dock = document.getElementById(IDS.controls);
       if (dock && dock.contains(target)) {
@@ -1680,6 +2062,9 @@
 
     function onGaze(data, clock) {
       if (state.destroyed) return;
+      if (state.temporal.imported) return;
+      var viewer = document.getElementById(IDS.viewer);
+      if (viewer && viewer.open) return;
 
       if (!state.cal.hasPrediction && data) {
         state.cal.hasPrediction = true;
@@ -1690,11 +2075,17 @@
 
       if (!data || !Number.isFinite(data.x) || !Number.isFinite(data.y)) {
         lastGaze = null;
+        lastObservedPoint = null;
         return;
       }
 
       if (!state.heat.instance && !cfg.temporal.enabled) return;
-      if (!state.heat.visible && cfg.heatmap.pauseWhenHidden) return;
+      if (!state.heat.visible && cfg.heatmap.pauseWhenHidden) {
+        lastObservedPoint = null;
+        return;
+      }
+
+      recordObservedPoint(data);
 
       var point;
       if (heatMode() === 'document') {
@@ -1790,6 +2181,10 @@
 
         state.ready = true;
         state.started = true;
+        if (sessionClock === null) {
+          sessionClock = nowMs();
+          sessionStartedAt = new Date().toISOString();
+        }
 
         wg.showPredictionPoints(false);
         wg.setGazeListener(onGaze);
@@ -1828,6 +2223,9 @@
       } catch (err) {
         reportError(err);
         cleanup();
+        // La revisión de archivos no necesita permiso de cámara.
+        document.addEventListener('click', uiClickCapture, true);
+        cleanupFns.push(function () { document.removeEventListener('click', uiClickCapture, true); });
         state.startPromise = null;
         if (activeInstance === controller) activeInstance = null;
         throw err;
@@ -1910,6 +2308,7 @@
         },
         hide: function () {
           state.heat.visible = false;
+          if (cfg.heatmap.pauseWhenHidden) lastObservedPoint = null;
           applyHeat();
           return false;
         },
@@ -1924,6 +2323,7 @@
           return !!state.heat.visible;
         },
         clear: function () {
+          csvLoadId++;
           lastGaze = null;
           lastClock = 0;
           if (cfg.temporal.enabled) {
@@ -1938,15 +2338,114 @@
           });
         },
         exportPNG: function (filename) {
-          if (!state.heat.instance) return null;
-          var url = state.heat.instance.getDataURL();
-          var link = document.createElement('a');
-          link.href = url;
-          link.download = filename || 'heatmap.png';
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          return url;
+          if (exportPromise) return exportPromise;
+          if (!state.heat.instance || state.destroyed) return Promise.resolve(null);
+          var button = document.querySelector('[data-eyeheat-action="export"]');
+          if (button) {
+            button.disabled = true;
+            button.textContent = 'Exportando...';
+          }
+          exportPromise = (async function () {
+            var dims = heatSize();
+            var scroll = scrollPos();
+            var vp = viewport();
+            var source = document.querySelector('#' + IDS.heatmap + ' canvas');
+            // Congelar el calor antes de la captura evita mezclar muestras posteriores.
+            var heat = document.createElement('canvas');
+            heat.width = source.width;
+            heat.height = source.height;
+            heat.getContext('2d').drawImage(source, 0, 0);
+            var imported = state.temporal.imported;
+            var sessionElapsed = imported ? imported.startMs + imported.duration :
+              sessionClock === null ? 0 : Math.max(0, nowMs() - sessionClock);
+            var startedAt = imported ? imported.startedAt : sessionStartedAt;
+            var exportedAt = new Date().toISOString();
+            var gazeDuration = temporalDuration();
+            var gazeTime = state.temporal.active && !state.temporal.follow
+              ? state.temporal.playhead : gazeDuration;
+            var gazeSamples = state.temporal.samples.length;
+
+            if (!global.html2canvas) await loadScript(cfg.html2canvasUrl);
+            if (state.destroyed) throw new Error('eye-heatmap: instancia destruida');
+            if (!global.html2canvas) throw new Error('eye-heatmap: html2canvas no está disponible');
+
+            var canvas = await global.html2canvas(document.documentElement, {
+              width: dims.w,
+              height: dims.h,
+              x: heatMode() === 'viewport' ? scroll.x : 0,
+              y: heatMode() === 'viewport' ? scroll.y : 0,
+              windowWidth: vp.w,
+              windowHeight: vp.h,
+              scrollX: scroll.x,
+              scrollY: scroll.y,
+              scale: 1,
+              backgroundColor: '#ffffff',
+              useCORS: true,
+              logging: false,
+              ignoreElements: function (el) {
+                return el.id.indexOf('eyeheat-') === 0 ||
+                  el.id.indexOf('webgazer') === 0 ||
+                  el.hasAttribute('data-eyeheat-anchor-layer') ||
+                  el.hasAttribute('data-eyeheat-anchor-path');
+              }
+            });
+            var context = canvas.getContext('2d');
+            // La captura puede dejar una traslación aplicada al recortar el viewport.
+            context.setTransform(1, 0, 0, 1, 0, 0);
+            context.drawImage(heat, 0, 0);
+            var lines = [];
+            context.font = '12px sans-serif';
+            function reportLine(text) {
+              var line = '';
+              Array.from(text).forEach(function (character) {
+                if (line && context.measureText(line + character).width > canvas.width - 32) {
+                  lines.push(line);
+                  line = '';
+                }
+                line += character;
+              });
+              lines.push(line);
+            }
+            reportLine('Exportado (UTC): ' + exportedAt);
+            reportLine('Inicio de sesión (UTC): ' + (startedAt || 'Sin iniciar'));
+            if (imported) reportLine('CSV: ' + imported.name + ' | Primer punto en sesión: ' + formatDuration(imported.startMs));
+            reportLine('Tiempo de sesión: ' + formatDuration(sessionElapsed));
+            if (cfg.temporal.enabled) {
+              reportLine('Mirada: ' + gazeSamples + ' muestras | Duración registrada: ' + formatDuration(gazeDuration));
+              reportLine('Heatmap hasta: ' + formatDuration(gazeTime) + ' desde la primera muestra registrada');
+            } else {
+              reportLine('Registro temporal de mirada desactivado.');
+            }
+            var report = document.createElement('canvas');
+            report.width = canvas.width;
+            report.height = canvas.height + 72 + lines.length * 19;
+            var reportContext = report.getContext('2d');
+            reportContext.fillStyle = '#f4f7fb';
+            reportContext.fillRect(0, 0, report.width, report.height);
+            reportContext.drawImage(canvas, 0, 0);
+            reportContext.fillStyle = '#172033';
+            reportContext.font = 'bold 16px sans-serif';
+            reportContext.fillText('Resumen temporal de la sesión', 16, canvas.height + 30, report.width - 32);
+            reportContext.font = '12px sans-serif';
+            lines.forEach(function (line, index) {
+              reportContext.fillText(line, 16, canvas.height + 56 + index * 19);
+            });
+            var url = report.toDataURL('image/png');
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = filename || 'heatmap.png';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            return url;
+          })().finally(function () {
+            exportPromise = null;
+            if (button) {
+              button.disabled = false;
+              button.textContent = 'PNG';
+            }
+          });
+          return exportPromise;
         }
       },
 
@@ -2000,6 +2499,36 @@
           return temporalDuration();
         },
         getFixations: getFixations,
+        importCSV: importGazeCSV,
+        getPoints: function () {
+          return state.temporal.points.map(function (point) { return Object.assign({}, point); });
+        },
+        exportCSV: function (filename) {
+          var t = state.temporal;
+          var rows = [['Sesion_inicio_UTC', 'Punto', 'Fecha_UTC', 'Tiempo_sesion_ms',
+            'Intervalo_siguiente_ms', 'X_viewport', 'Y_viewport', 'Scroll_X', 'Scroll_Y',
+            'X_documento', 'Y_documento', 'Modo_heatmap', 'Puntos_descartados']];
+          t.points.forEach(function (point) {
+            rows.push([t.imported ? t.imported.startedAt : sessionStartedAt, point.id, point.timestamp,
+              point.sessionMs.toFixed(3), point.intervalMs === null ? '' : point.intervalMs.toFixed(3),
+              point.viewportX, point.viewportY, point.scrollX, point.scrollY,
+              point.documentX, point.documentY, heatMode(), t.droppedPoints]);
+          });
+          var csv = '\uFEFF' + rows.map(function (row) {
+            return row.map(function (value) {
+              return '"' + String(value === null ? '' : value).replace(/"/g, '""') + '"';
+            }).join(',');
+          }).join('\r\n');
+          var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+          var link = document.createElement('a');
+          link.href = url;
+          link.download = filename || 'eye-tracking-puntos.csv';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          return csv;
+        },
         showPath: function (visible) {
           return showPathTemporal(visible);
         },
@@ -2010,6 +2539,7 @@
           return !!state.temporal.pathVisible;
         },
         clear: function () {
+          csvLoadId++;
           if (cfg.temporal.enabled) temporalClear();
           return controller;
         },
@@ -2027,12 +2557,17 @@
             duration: temporalDuration(),
             playhead: t.playhead,
             samples: t.samples.length,
+            points: t.points.length,
+            droppedPoints: t.droppedPoints,
+            imported: t.imported ? Object.assign({}, t.imported) : null,
             fixations: t.fixations.length + provisional
           };
         }
       },
 
       pause: function () {
+        lastGaze = null;
+        lastObservedPoint = null;
         if (global.webgazer) global.webgazer.pause();
         return controller;
       },
@@ -2188,7 +2723,7 @@
           try { wg.end(); } catch (err) { /* noop */ }
         }
 
-        [IDS.heatmap, IDS.path, IDS.badge, IDS.controls, IDS.temporal, IDS.styles].forEach(function (id) {
+        [IDS.heatmap, IDS.path, IDS.badge, IDS.controls, IDS.temporal, IDS.viewer, IDS.csvFile, IDS.styles].forEach(function (id) {
           var el = document.getElementById(id);
           if (el) el.remove();
         });
@@ -2200,6 +2735,12 @@
     };
 
     function cleanup() {
+      csvLoadId++;
+      pngLoadId++;
+      if (pngURL) {
+        URL.revokeObjectURL(pngURL);
+        pngURL = null;
+      }
       while (cleanupFns.length) {
         try { cleanupFns.pop()(); } catch (err) { /* noop */ }
       }
