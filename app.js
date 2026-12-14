@@ -346,7 +346,7 @@ function sidebar() {
   $('#project-list').innerHTML = state.projects.map(p=>`<a class="nav-item ${route===`project/${p.id}` || chat?.projectId===p.id?'active':''}" href="#project/${p.id}"><i class="project-icon" aria-hidden="true"></i><span>${escapeHTML(p.name)}</span><span class="project-arrow" aria-hidden="true">›</span></a>`).join('');
   $('#history').innerHTML = state.chats.length ? state.chats.slice().reverse().map(c=>`<a class="nav-item ${chat?.id===c.id?'active':''}" href="#chat/${c.id}" title="${escapeHTML(c.title)}">◷ &nbsp;${escapeHTML(c.title)}</a>`).join('') : '<p class="empty-history">Tus conversaciones aparecerán aquí.</p>';
 }
-function welcome() { return `<section class="welcome"><div class="welcome-kicker"><span class="welcome-kicker-dot" aria-hidden="true"></span> Copiloto de aseguramiento de calidad</div><h1>Convierte tus dudas en <span>pruebas claras.</span></h1><p class="intro">Cuéntame qué sabes, aunque sea poco. Organizaré el contexto, detectaré lo que falta y te acompañaré con una pregunta concreta cada vez.</p><section class="welcome-hero"><div class="hero-copy"><div class="hero-icon" aria-hidden="true">✓</div><div><h2>Empieza con una idea, un requisito o un fallo</h2><p>No tienes que conocer el proceso completo. Construiremos el conocimiento juntos y podrás corregir cualquier interpretación.</p></div></div>${button('Comenzar un proyecto','start',true)}</section><section class="welcome-flow" aria-label="Cómo funciona la conversación"><div class="flow-step"><span class="flow-number">1</span><div><b>Cuéntame</b><small>Escribe lo que sabes o adjunta documentación.</small></div></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-step"><span class="flow-number">2</span><div><b>Lo ordenamos</b><small>Separaré reglas, dudas, escenarios y resultados.</small></div></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-step"><span class="flow-number">3</span><div><b>Avanzamos</b><small>Te propondré el siguiente paso, sin saturarte.</small></div></div></section><div class="welcome-prompt"><span class="prompt-symbol" aria-hidden="true">⌁</span><div><b>¿No sabes cómo empezar?</b><p>Prueba con: «No sé qué debo probar en mi aplicación».</p></div><button class="secondary" type="button" data-action="demo">Ver ejemplo</button></div><p class="welcome-note">Tu contexto se conserva en este navegador. Las propuestas son orientativas y siempre puedes pedir cambios.</p></section>`; }
+function welcome() { return `<section class="welcome welcome-minimal"><div class="welcome-kicker"><span class="welcome-kicker-dot" aria-hidden="true"></span> Asistente de QA</div><h1>¿Qué necesitas <span>probar?</span></h1><p class="intro">Escribe una historia de usuario, un requisito o un fallo.</p></section>`; }
 function newChat(projectId=null) {
   chat = {id:uid(),title:'Nueva conversación',projectId,messages:[],stage:null,cases:[],progress:[],context:{slots:{},task:null,subtask:null,confidence:null,next:null,open:false,completed:[],assumptions:[],questions:[],results:[],defects:[]}};
   state.chats.push(chat); save(); location.hash=`chat/${chat.id}`; route=`chat/${chat.id}`; render(); return chat;
@@ -412,13 +412,113 @@ function renderProject(p) {
   const cases=p.cases || [];
   return `<section><div class="eyebrow">CONTEXTO COMPARTIDO</div><div class="project-title"><div class="hero-icon" aria-hidden="true">▱</div><h1>${escapeHTML(p.name)}</h1>${p.id==='demo'?badge('Demostración','blue'):badge('Proyecto local','gray')}</div><p class="project-description">${escapeHTML(p.description)}</p><div class="actions">${button('Continuar conversación','project-chat',true,`data-project="${p.id}"`)}${button('Compartir documentación','project-attach',false,`data-project="${p.id}"`)}</div><section class="section"><h2>Tu recorrido de QA</h2><p>Puedes cambiar de actividad cuando quieras, sin perder el contexto.</p><div class="timeline">${[['analyze','Comprender y analizar'],['cases','Diseñar y preparar'],['results','Evaluar resultados']].map(([a,label],i)=>`<div class="timeline-item ${p.progress.includes(a)?'complete':''}"><b>${i+1}. ${label}</b><small>${p.progress.includes(a)?'Propuesta disponible':'Pendiente'}</small></div>`).join('')}</div></section><section class="section"><h2>Documentación y requisitos</h2><p>Estas fuentes acompañan la conversación.</p><div class="source-list">${p.documents.length?p.documents.map(d=>`<details><summary>${escapeHTML(d.name)} ${badge(d.text?'Texto disponible':'Archivo referenciado',d.text?'blue':'amber')}</summary><p class="text-content">${escapeHTML(d.text || 'Este formato no se interpreta en el prototipo. Pega su contenido como texto para revisarlo.')}</p></details>`).join(''):'<p class="empty-state">Todavía no hay documentación. Puedes adjuntarla o contarme cómo funciona tu aplicación.</p>'}</div></section><section class="section"><h2>Pruebas y decisiones</h2><p>${cases.length} casos propuestos · ${cases.filter(c=>c.approved).length} aprobados. Las propuestas requieren revisión humana.</p></section></section>`;
 }
+const FINAL_EXAMPLE = [
+  ['user','Quiero probar el registro de usuarios de mi aplicación.'],
+  ['assistant','Claro. Comparte la historia de usuario o descríbeme cómo debería funcionar el registro.'],
+  ['user','El usuario debe registrarse con correo y contraseña. La contraseña necesita al menos 8 caracteres, una mayúscula y un número.'],
+  ['assistant','He identificado estas reglas:<ul><li>El registro requiere correo y contraseña.</li><li>La contraseña debe tener al menos 8 caracteres.</li><li>Debe incluir una mayúscula y un número.</li></ul>¿Qué debería ocurrir cuando los datos son válidos?'],
+  ['user','La cuenta debe crearse y mostrar un mensaje de confirmación.'],
+  ['assistant','Perfecto. También necesito confirmar dos situaciones:<ul><li>¿Qué ocurre si el correo ya está registrado?</li><li>¿Existe una longitud máxima para la contraseña?</li></ul>'],
+  ['user','Todavía no lo sé.'],
+  ['assistant','De acuerdo. Las dejaré pendientes y continuaré con las reglas confirmadas.<br><br>He preparado estos escenarios:<ul><li>Registro con datos válidos.</li><li>Contraseña con 7 caracteres.</li><li>Contraseña con exactamente 8 caracteres.</li><li>Contraseña sin mayúscula.</li><li>Contraseña sin número.</li></ul>Revisa si representan correctamente el comportamiento esperado.'],
+  ['user','Sí, son correctos.'],
+  ['assistant','He preparado los casos de prueba:<table><thead><tr><th>Caso</th><th>Resultado esperado</th></tr></thead><tbody><tr><td>Registro válido</td><td>La cuenta se crea</td></tr><tr><td>Contraseña corta</td><td>Se muestra un mensaje de error</td></tr><tr><td>Mínimo válido</td><td>El registro continúa</td></tr><tr><td>Sin mayúscula o número</td><td>Se rechaza la contraseña</td></tr></tbody></table>¿Quieres revisar algún caso antes de continuar?'],
+  ['user','No, están bien.'],
+  ['assistant','Los casos repetitivos y con resultados verificables son buenos candidatos para automatización. La revisión de los mensajes debería mantenerse manual porque requiere valorar si son claros para el usuario.<br><br>Preparé una propuesta de prueba automatizada. No se ha ejecutado todavía.'],
+  ['user','El entorno está disponible.'],
+  ['assistant','Se ejecutaron los casos disponibles:<ul><li>Registro válido: aprobado.</li><li>Contraseña corta: fallido.</li><li>Contraseña sin mayúscula: aprobado.</li><li>Contraseña sin número: bloqueado porque faltan datos de prueba.</li></ul>¿El comportamiento del caso fallido se repite al intentarlo nuevamente?'],
+  ['user','Sí. La página queda en blanco cada vez.'],
+  ['assistant','El problema se reproduce con los mismos datos. He preparado un borrador del problema:<section class="example-defect"><strong>La página queda en blanco al introducir una contraseña de 7 caracteres</strong><p><b>Esperado:</b> mostrar un mensaje indicando que la contraseña debe tener al menos 8 caracteres.</p><p><b>Obtenido:</b> la página queda en blanco.</p><p><b>Estado:</b> Pendiente de revisión</p></section>Revísalo antes de guardarlo.'],
+  ['user','Está correcto.'],
+  ['assistant','El borrador se ha guardado localmente. Cuando exista una versión corregida, podrás volver a ejecutar este caso y revisar los casos relacionados.']
+];
+const FINAL_CASES = [
+  ['TC-01','Registro válido','Correo válido y contraseña correcta','La cuenta se crea y aparece un mensaje de confirmación','Aprobado','blue'],
+  ['TC-02','Contraseña corta','Contraseña de 7 caracteres','Se muestra un mensaje de error','Por revisar','amber'],
+  ['TC-03','Sin mayúscula','Contraseña sin mayúscula','Se rechaza la contraseña','Aprobado','blue'],
+  ['TC-04','Sin número','Contraseña sin número','Se rechaza la contraseña','Bloqueado','gray'],
+  ['TC-05','Correo ya registrado','Correo existente','Se muestra un mensaje de correo duplicado','Pendiente','amber']
+];
+function exampleCases() {
+  return `<section class="example-cases" aria-labelledby="example-cases-title">
+    <div class="example-cases-head"><div><h2 id="example-cases-title">Casos de prueba <span class="case-count">${FINAL_CASES.length}</span></h2><p>Revisa los casos antes de ejecutarlos.</p></div><span class="case-summary">2 aprobados · 2 pendientes · 1 bloqueado</span></div>
+    <div class="example-case-list">${FINAL_CASES.map(([id,name,data,expected,status,kind]) => `<article class="example-case">
+      <div class="example-case-main"><div class="example-case-title"><strong>${id} · ${name}</strong><span class="badge ${kind}">${status}</span></div><dl><div><dt>Datos</dt><dd>${data}</dd></div><div><dt>Resultado esperado</dt><dd>${expected}</dd></div></dl></div>
+      <button type="button" class="secondary" data-example-edit="${id}">Editar</button>
+    </article>`).join('')}</div>
+  </section>`;
+}
+function exampleWorkspace() {
+  return `<section class="example-workspace" aria-label="Resumen del trabajo">
+    <button type="button" class="example-summary-toggle" aria-expanded="false" aria-controls="example-summary-content" data-example-summary-toggle><span aria-hidden="true">▦</span><span>Resumen</span><small>4 requisitos · 5 casos · 4 resultados · 1 defecto</small><b aria-hidden="true">⌄</b></button>
+    <div id="example-summary-content" class="example-summary-content" hidden>
+    <nav class="example-tabs" aria-label="Información disponible">
+      <button type="button" class="example-tab active" data-example-tab="requirements">Requisitos <b>4</b></button>
+      <button type="button" class="example-tab" data-example-tab="cases">Casos de prueba <b>5</b></button>
+      <button type="button" class="example-tab" data-example-tab="results">Resultados <b>4</b></button>
+      <button type="button" class="example-tab" data-example-tab="defects">Defectos <b>1</b></button>
+    </nav>
+    <section class="example-tab-panel" data-example-panel="requirements">
+      <h2>Requisitos identificados</h2><ul class="example-checklist"><li>Registro con correo</li><li>Registro con contraseña</li><li>Mínimo de 8 caracteres</li><li>Una mayúscula y un número</li></ul>
+      <h3>Pendientes de confirmar</h3><ul class="example-pending"><li>Longitud máxima de la contraseña</li><li>Comportamiento con correo ya registrado</li></ul>
+      <div class="actions"><button type="button" class="secondary" data-example-compose="Quiero aclarar los requisitos pendientes del registro de usuarios.">Aclarar pendientes</button><button type="button" class="primary" data-example-compose="Quiero preparar casos de prueba para los requisitos confirmados del registro de usuarios.">Preparar casos</button></div>
+    </section>
+    <section class="example-tab-panel" data-example-panel="cases" hidden>${exampleCases()}</section>
+    <section class="example-tab-panel" data-example-panel="results" hidden>
+      <h2>Resultados de ejecución</h2><p class="example-result-summary"><span>✓ 2 aprobados</span><span>× 1 fallido</span><span>− 1 bloqueado</span></p>
+      <ul class="example-result-list"><li><b>TC-01 · Registro válido</b><span class="badge blue">Aprobado</span></li><li><b>TC-02 · Contraseña corta</b><span class="badge red">Fallido</span></li><li><b>TC-03 · Sin mayúscula</b><span class="badge blue">Aprobado</span></li><li><b>TC-04 · Sin número</b><span class="badge gray">Bloqueado</span></li></ul>
+      <div class="actions"><button type="button" class="secondary" data-example-compose="Quiero analizar el fallo del caso TC-02 porque la página queda en blanco.">Revisar fallo</button><button type="button" class="primary" data-example-compose="Quiero revisar los resultados de ejecución de los casos de registro.">Revisar resultados</button></div>
+    </section>
+    <section class="example-tab-panel" data-example-panel="defects" hidden>
+      <h2>Defectos encontrados</h2><p>Hay un defecto pendiente de revisión.</p><div class="example-defect"><strong>La página queda en blanco al introducir una contraseña de 7 caracteres</strong><p><b>Estado:</b> Borrador</p></div>
+      <div class="actions"><button type="button" class="secondary" data-example-compose="Quiero revisar el borrador del defecto de la contraseña corta.">Revisar defecto</button></div>
+    </section>
+    </div>
+  </section>`;
+}
+function renderFinalExample() {
+  $('#page-title').textContent = 'Registro de usuarios';
+  $('#context').hidden = true;
+  $('#composer-area').hidden = false;
+  $('#content').innerHTML = `<section class="final-example"><header class="chat-heading"><div><h1>Registro de usuarios</h1><p>Revisión del flujo de registro</p></div></header><section aria-label="Conversación">${FINAL_EXAMPLE.map(([role,text]) => role === 'user' ? `<article class="message user"><div class="user-bubble">${text}</div></article>` : `<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
+  $('#context').innerHTML = exampleWorkspace();
+  $('#context').hidden = false;
+  $('#viewport').scrollTop = 0;
+}
+const WORKFLOW_EXAMPLE = [
+  ['user','Quiero probar el registro de usuarios.'],
+  ['assistant','¿Qué debe ocurrir cuando el usuario introduce datos válidos?'],
+  ['user','La cuenta debe crearse y mostrar una confirmación. La contraseña debe tener al menos 8 caracteres, una mayúscula y un número.'],
+  ['assistant','He identificado el funcionamiento y las reglas principales. Antes de preparar pruebas, falta confirmar qué ocurre con un correo ya registrado y si existe una longitud máxima.'],
+  ['user','Todavía no tenemos esas reglas.'],
+  ['assistant','Las dejaré pendientes y continuaré solo con lo confirmado. Estos son los escenarios que puedo preparar: registro válido, contraseña corta, contraseña sin mayúscula y contraseña sin número.'],
+  ['user','Esos escenarios son correctos.'],
+  ['assistant','He preparado los casos de prueba y los resultados esperados. Revísalos antes de ejecutarlos.'],
+  ['user','Los casos están revisados. El entorno y los datos están disponibles.'],
+  ['assistant','Los casos están listos para ejecutarse. El resultado de la contraseña corta no coincide con lo esperado: la página queda en blanco. ¿Se reproduce al repetir los pasos?'],
+  ['user','Sí, se reproduce siempre con los mismos datos.'],
+  ['assistant','El comportamiento se reproduce y los datos son correctos. He preparado un borrador del defecto con los pasos, el resultado esperado, el resultado obtenido y la evidencia. Revísalo antes de guardarlo.']
+];
+function renderWorkflowExample() {
+  $('#page-title').textContent='Registro de usuarios';
+  $('#composer-area').hidden=false;
+  $('#context').innerHTML=exampleWorkspace();
+  $('#context').hidden=false;
+  $('#content').innerHTML=`<section class="final-example workflow-example"><header class="chat-heading"><div><h1>Registro de usuarios</h1><p>Revisión asistida</p></div></header><section aria-label="Conversación">${WORKFLOW_EXAMPLE.map(([role,text])=>role==='user'?`<article class="message user"><div class="user-bubble">${text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
+  $('#message').placeholder='Escribe la siguiente información…';
+  $('#message').value='';
+  updateComposer();
+  $('#viewport').scrollTop=0;
+}
 function render() {
   saveComposer();
   route=decodeURIComponent(location.hash.slice(1)) || 'home'; closeMenu();
   chat=route.startsWith('chat/')?state.chats.find(c=>c.id===route.split('/')[1]):null;
-  $('#composer-area').hidden=false;
+  $('#composer-area').hidden=route==='home'||route==='example'||route==='workflow-example';
   $('#context').hidden=true;
-  if(route==='home'){ $('#content').innerHTML=welcome(); $('#page-title').textContent='Nueva conversación'; }
+  if(route==='example'){ renderFinalExample(); sidebar(); return; }
+  if(route==='workflow-example'){ renderWorkflowExample(); sidebar(); return; }
+  if(route==='home'){ $('#content').innerHTML=welcome(); $('#page-title').textContent='Nueva conversación'; renderWelcomeComposer(); }
   else if(route.startsWith('project/')){ const p=state.projects.find(p=>p.id===route.split('/')[1]); if(!p){location.hash='home';return;} $('#content').innerHTML=renderProject(p); $('#page-title').textContent=p.name; $('#context').hidden=false; $('#context').innerHTML=`Proyecto: ${escapeHTML(p.name)} · ${p.documents.length} fuente(s)`; }
   else if(chat)renderChat();
   else{location.hash='home';return;}
@@ -430,6 +530,36 @@ function render() {
   pendingFiles=draft?.files || [];
   $('#attachment-status').hidden=true;
   renderAttachments();updateComposer();
+  updateScrollBottom();
+}
+function renderWelcomeComposer() {
+  const welcome = $('#content')?.querySelector('.welcome-minimal');
+  if (!welcome || welcome.querySelector('.welcome-composer')) return;
+  const composer = document.querySelector('#composer-area .composer-wrap');
+  if (!composer) return;
+  const clone = composer.cloneNode(true);
+  clone.classList.add('welcome-composer');
+  clone.querySelector('#context')?.remove();
+  welcome.appendChild(clone);
+  clone.querySelector('#message').id='welcome-message';
+  clone.querySelector('label')?.setAttribute('for','welcome-message');
+  clone.querySelector('#attach').addEventListener('click',()=>$('#file').click());
+  clone.querySelector('textarea').addEventListener('input',e=>{
+    clone.querySelector('.send').disabled=!e.target.value.trim();
+  });
+  clone.querySelector('form').addEventListener('submit',e=>{
+    e.preventDefault();
+    const value=clone.querySelector('textarea').value.trim();
+    if(value){ newChat(); $('#message').value=value; submitMessage(value); }
+  });
+  composer.closest('.composer-area').hidden=true;
+}
+function updateScrollBottom() {
+  const button=$('#scroll-bottom'), viewport=$('#viewport');
+  if(!button||!viewport) return;
+  const active=route.startsWith('chat/')||route==='example'||route==='workflow-example';
+  const away=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight>120;
+  button.hidden=!active||!away;
 }
 function startProject() { if(chat?.messages.length)newChat();else ensureChat();chat.stage='project-name';assistant('Comencemos con tu proyecto. Guardaré su contexto aquí para acompañarte en las distintas actividades de QA.\n\n¿Cómo se llama la aplicación o el proyecto que quieres probar?','start'); }
 function demo() {
@@ -607,6 +737,63 @@ async function copy(text){try{await navigator.clipboard.writeText(text);notify('
 function renderAttachments(){$('#attachments').innerHTML=pendingFiles.map((f,i)=>`<span class="attachment">${escapeHTML(f.name)} · ${f.text?'Texto disponible':'Solo referencia; pega el contenido'}<button type="button" data-remove="${i}" aria-label="Quitar ${escapeHTML(f.name)}">×</button></span>`).join('');}
 function updateComposer(){$('.send').disabled=busy||(!$('#message').value.trim()&&!pendingFiles.length);$('#message').style.height='auto';$('#message').style.height=Math.min(150,Math.max(49,$('#message').scrollHeight))+'px';}
 document.addEventListener('click',e=>{const remove=e.target.closest('[data-remove]');if(remove){pendingFiles.splice(Number(remove.dataset.remove),1);renderAttachments();updateComposer();saveComposer();return;}const el=e.target.closest('[data-action]');if(el){if(busy){notify('Espera a que termine la respuesta.');return;}handleAction(el.dataset.action,el);}});
+document.addEventListener('click',e=>{
+  const summaryToggle=e.target.closest('[data-example-summary-toggle]');
+  if (summaryToggle && route === 'example') {
+    const content=document.getElementById('example-summary-content');
+    const open=summaryToggle.getAttribute('aria-expanded')==='true';
+    summaryToggle.setAttribute('aria-expanded',String(!open));
+    content.hidden=open;
+    return;
+  }
+  const tab=e.target.closest('[data-example-tab]');
+  if (tab && route === 'example') {
+    const name=tab.dataset.exampleTab;
+    document.querySelectorAll('[data-example-tab]').forEach(b=>b.classList.toggle('active',b===tab));
+    document.querySelectorAll('[data-example-panel]').forEach(p=>p.hidden=p.dataset.examplePanel!==name);
+    return;
+  }
+  const compose=e.target.closest('[data-example-compose]');
+  if (compose && route === 'example') {
+    $('#message').value=compose.dataset.exampleCompose;
+    updateComposer();
+    $('#message').focus();
+    $('#message').setSelectionRange($('#message').value.length,$('#message').value.length);
+    const toggle=document.querySelector('[data-example-summary-toggle]');
+    const content=document.getElementById('example-summary-content');
+    if (toggle && content) {
+      toggle.setAttribute('aria-expanded','false');
+      content.hidden=true;
+    }
+    return;
+  }
+  const edit=e.target.closest('[data-example-edit]');
+  if (!edit || route !== 'example') return;
+  const id=edit.dataset.exampleEdit;
+  const item=FINAL_CASES.find(c=>c[0]===id);
+  if (!item) return;
+  const prompt=`Quiero modificar el caso ${item[0]} · ${item[1]}. Datos actuales: ${item[2]}. Resultado esperado actual: ${item[3]}. Quiero cambiar: `;
+  $('#message').value=prompt;
+  updateComposer();
+  $('#message').focus();
+  $('#message').setSelectionRange(prompt.length,prompt.length);
+  const toggle=document.querySelector('[data-example-summary-toggle]');
+  const content=document.getElementById('example-summary-content');
+  if (toggle && content) {
+    toggle.setAttribute('aria-expanded','false');
+    content.hidden=true;
+  }
+  notify('Describe el cambio y envíalo desde el campo de mensaje.');
+});
+document.addEventListener('click',e=>{
+  if (route !== 'example' || e.target.closest('.example-workspace')) return;
+  const toggle=document.querySelector('[data-example-summary-toggle]');
+  const content=document.getElementById('example-summary-content');
+  if (toggle && content) {
+    toggle.setAttribute('aria-expanded','false');
+    content.hidden=true;
+  }
+});
 document.addEventListener('submit',e=>{if(e.target.id==='composer'){e.preventDefault();submitMessage($('#message').value);return;}const form=e.target.closest('[data-form]');if(!form)return;e.preventDefault();const data=new FormData(form);const m=chat.messages.find(m=>m.id===form.dataset.id);if(form.dataset.form==='case'){const c=chat.cases.find(c=>c.id===form.dataset.case);c.name=data.get('name');c.data=data.get('data');c.expected=data.get('expected');c.approved=false;if(m.caseDrafts)delete m.caseDrafts[c.id];delete m.editCase;syncCases();notify('Caso actualizado. Requiere una nueva aprobación.');}else{m.defect=Object.fromEntries(data);m.approved=true;save();notify('Borrador aprobado localmente. No se ha enviado a Jira.');}renderChat();});
 document.addEventListener('input', e => {
   const form=e.target.closest('[data-form]');
@@ -630,5 +817,8 @@ $('#file').addEventListener('change',async e=>{const issues=[];for(const f of e.
 $('#menu').addEventListener('click',()=>{const open=!$('#sidebar').classList.contains('open');$('#sidebar').classList.toggle('open',open);$('#scrim').hidden=!open;$('#menu').setAttribute('aria-expanded',String(open));if(open)$('#sidebar a').focus();});
 $('#scrim').addEventListener('click',closeMenu);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();$('#menu').focus();}if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();if(!busy)handleAction('new');}});
+$('#viewport').addEventListener('scroll',updateScrollBottom,{passive:true});
+$('#scroll-bottom').addEventListener('click',()=>{$('#viewport').scrollTo({top:$('#viewport').scrollHeight,behavior:'smooth'});});
 window.addEventListener('hashchange',render);
+if (location.hash === '#example') renderFinalExample();
 render();

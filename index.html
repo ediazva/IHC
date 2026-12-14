@@ -17,7 +17,7 @@
     <div class="sidebar-head">
       <a class="brand" href="#home" aria-label="QA Assistant, ir al inicio">
         <span class="brand-mark" aria-hidden="true">✓</span>
-        <span class="brand-copy">QA Assistant<small>COMPAÑERO DE TESTING</small></span>
+        <span class="brand-copy">QA Assistant<small>ASISTENTE DE QA</small></span>
       </a>
       <button class="new-chat" data-action="new" type="button">
         <span aria-hidden="true">＋</span>
@@ -40,7 +40,7 @@
     <div class="sidebar-foot">
       <div class="profile">
         <span class="profile-avatar" aria-hidden="true">TÚ</span>
-        <div><b>Tu espacio local</b><small>Prototipo · se guarda en este navegador</small></div>
+        <div><b>Espacio local</b><small>Se guarda en este navegador</small></div>
       </div>
     </div>
   </aside>
@@ -57,7 +57,6 @@
       </div>
       <div class="topbar-right">
         <span class="level-chip" id="level-chip" hidden></span>
-        <span class="demo-label"><span class="demo-dot" aria-hidden="true"></span> Prototipo local</span>
       </div>
     </header>
 
@@ -74,7 +73,7 @@
           <div id="attachments" class="attachments"></div>
           <div id="attachment-status" class="attachment-status" role="status" aria-live="polite" hidden></div>
           <label class="sr-only" for="message">Escribe tu mensaje</label>
-          <textarea id="message" rows="2" aria-describedby="composer-hint" placeholder="Cuéntame qué necesitas probar, pega un ticket o comparte un documento…"></textarea>
+          <textarea id="message" rows="2" aria-describedby="composer-hint" placeholder="Escribe qué necesitas probar…"></textarea>
           <div class="composer-bottom">
             <div class="composer-tools">
               <button type="button" class="icon-button" id="attach" aria-label="Adjuntar documentación" title="Adjuntar documentación">＋</button>
@@ -84,9 +83,9 @@
           </div>
           <input type="file" id="file" accept=".txt,.md,.markdown,.csv,.json,.log,.html,.htm,.yml,.yaml,.ts,.js,.tsx,.jsx,.py,.java,.feature,.xml,.pdf,.docx" multiple hidden>
         </form>
-        <p class="disclaimer">Demostración local: no hay IA real ni conexiones externas. Los análisis son heurísticos y las propuestas deben revisarse. <span>Nada se ejecuta ni se envía a Jira, GitHub o Confluence.</span></p>
       </div>
     </footer>
+    <button id="scroll-bottom" class="scroll-bottom" type="button" aria-label="Ir al último mensaje" title="Ir al último mensaje" hidden>↓</button>
   </main>
 
   <aside id="context-panel" class="context-panel" aria-label="Contexto del proyecto" hidden>
