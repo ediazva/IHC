@@ -269,8 +269,60 @@ textarea:focus-visible { outline: 0; }
 .welcome-minimal .welcome-kicker { margin-bottom: 12px; }
 .welcome-minimal h1 { margin: -12px; }
 .welcome-composer { width: 100%; margin-top: 28px; }
+.composer-area.composer-welcome { display: contents; }
 .welcome-composer .composer { background: #fff; border: 1px solid #a9c2ed; box-shadow: 0 10px 30px rgba(27, 84, 210, .12); }
 .welcome-composer .disclaimer { display: none; }
+.welcome-ai-conversation { display: grid; gap: 10px; width: 100%; max-height: 360px; margin-top: 22px; overflow-y: auto; text-align: left; }
+.welcome-ai-message { max-width: 86%; padding: 11px 13px; border-radius: 10px; font-size: 13.5px; line-height: 1.55; }
+.welcome-ai-message b { display: block; margin-bottom: 3px; font-size: 11px; color: var(--ink-4); }
+.welcome-ai-message.user { justify-self: end; background: var(--blue); color: #fff; }
+.welcome-ai-message.user b { color: #dce8ff; }
+.welcome-ai-message.assistant { justify-self: start; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.welcome-ai-loading { color: var(--ink-4); font-size: 12.5px; }
+.welcome-ai-error { padding: 9px 11px; border-radius: 7px; background: var(--red-soft); color: var(--red-ink); font-size: 12.5px; }
+.welcome-ai-artifact { width: min(100%, 680px); padding: 13px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+.welcome-ai-artifact.warning { border-color: var(--amber-line); background: var(--amber-soft); }
+.welcome-ai-artifact h3 { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 9px; font-size: 13px; }
+.welcome-ai-artifact h3 span { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 999px; background: var(--blue-soft); color: var(--blue-ink); font-size: 11px; }
+.welcome-ai-artifact ul { margin: 0; padding-left: 19px; font-size: 12.5px; line-height: 1.65; }
+.welcome-ai-facts { display: flex; gap: 9px; }
+.welcome-ai-facts > div { flex: 1; padding: 9px; border-radius: 7px; background: var(--bg-soft); }
+.welcome-ai-facts small, .welcome-ai-facts strong { display: block; }
+.welcome-ai-facts small { color: var(--ink-4); font-size: 11px; }
+.welcome-ai-facts strong { margin-top: 3px; font-size: 13px; }
+.welcome-ai-table { overflow: hidden; border: 1px solid var(--line); border-radius: 7px; font-size: 11.8px; }
+.welcome-ai-table > div { display: grid; grid-template-columns: 70px 1fr 100px; gap: 8px; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+.welcome-ai-table.scenario-table > div { grid-template-columns: 58px minmax(180px,1fr) 100px 100px; }
+.welcome-ai-table > div:last-child { border-bottom: 0; }
+.welcome-ai-table > div:first-child { background: var(--bg-soft); color: var(--ink-3); }
+.main.ai-chat-active .welcome-minimal { max-width: 860px; padding-top: 34px; text-align: left; align-items: stretch; }
+.main.ai-chat-active .welcome-minimal > .welcome-kicker,
+.main.ai-chat-active .welcome-minimal > h1,
+.main.ai-chat-active .welcome-minimal > .intro { display: none; }
+.main.ai-chat-active .welcome-ai-conversation { max-height: none; margin-top: 0; }
+.main.ai-chat-active .welcome-ai-message { max-width: 76%; }
+.main.ai-chat-active .composer-area { position: relative; }
+.ai-summary { position: relative; width: 100%; }
+.ai-summary-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 7px; color: var(--ink-2); text-align: left; font-size: 11.8px; }
+.ai-summary-toggle:hover { border-radius: 6px; background: var(--blue-soft); color: var(--blue-ink); }
+.ai-summary-toggle span { color: var(--blue-ink); font-size: 15px; }
+.ai-summary-toggle small { overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; }
+.ai-summary-toggle i { margin-left: auto; font-style: normal; }
+.ai-summary-panel { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 10; display: flex; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgba(18,34,61,.14); }
+.ai-summary-panel { display: grid; grid-template-columns: repeat(2, minmax(190px, 1fr)); width: min(620px, calc(100vw - 40px)); max-height: 420px; overflow: auto; }
+.ai-summary-section { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
+.ai-summary-section h4 { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 12px; }
+.ai-summary-section h4 span { color: var(--blue-ink); }
+.ai-summary-section ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
+.ai-summary-section li { display: flex; align-items: start; justify-content: space-between; gap: 6px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.ai-summary-section li span { overflow: hidden; text-overflow: ellipsis; }
+.ai-summary-section li button { flex: none; color: var(--blue-ink); font-size: 10px; }
+.ai-summary-section p { margin: 0; color: var(--ink-4); font-size: 11px; }
+.welcome-ai-question { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-weight: 600; }
+.ai-summary-panel div { min-width: 72px; padding: 7px 9px; border-radius: 7px; background: var(--bg-soft); text-align: center; }
+.ai-summary-panel strong, .ai-summary-panel span { display: block; }
+.ai-summary-panel strong { color: var(--blue-ink); font-size: 16px; }
+.ai-summary-panel span { color: var(--ink-4); font-size: 10.5px; }
 .welcome-simple .welcome-hero { margin-top: 26px; }
 .welcome-simple .welcome-prompt { margin-top: 16px; }
 .welcome-simple .welcome-note { margin-top: 14px; }
@@ -673,8 +725,48 @@ details[open] summary { color: var(--ink); }
 .workflow-example .chat-heading { text-align: center; }
 .workflow-example .chat-heading > div { width: 100%; }
 .example-file { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 8px; background: #e6eefc; color: #17429e; font-size: 13px; }
+.workflow-short-text { margin: 0; }
+.workflow-question { margin: 14px 0 0; color: var(--ink); font-size: 13.5px; font-weight: 650; }
+.workflow-card { display: flex; flex-direction: column; gap: 5px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.workflow-card small { color: var(--ink-4); font-size: 11.5px; }
+.workflow-card strong { color: var(--ink); font-size: 14px; }
+.workflow-card span:not(.badge) { color: var(--ink-3); font-size: 12.5px; }
+.file-card { display: flex; flex-direction: row; align-items: center; }
+.file-card-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--blue-soft); color: var(--blue-ink); font-size: 18px; }
+.file-card .badge { margin-left: auto; }
+.workflow-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.workflow-result-block, .workflow-scenarios, .workflow-cases { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.workflow-result-block h3, .workflow-scenarios h3 { margin: 0 0 9px; font-size: 13px; }
+.workflow-result-block h3:not(:first-child) { margin-top: 15px; }
+.workflow-check-grid, .scenario-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; color: var(--green-ink); font-size: 12.5px; }
+.workflow-pending { padding: 8px 10px; border-radius: 7px; background: var(--amber-soft); color: var(--amber-ink); font-size: 12.5px; }
+.warning-card { border-color: var(--amber-line); background: var(--amber-soft); }
+.workflow-cases { padding: 0; overflow: hidden; }
+.workflow-case-summary { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--blue-soft); color: var(--blue-ink); font-size: 12.5px; }
+.workflow-case-summary span { color: var(--ink-3); }
+.mini-case-list { display: grid; gap: 0; padding: 4px 14px; }
+.mini-case-list span { padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; }
+.workflow-results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.metric { display: flex; flex-direction: column; align-items: center; padding: 12px 8px; border-radius: 9px; background: var(--gray-soft); }
+.metric b { font-size: 22px; line-height: 1; }
+.metric span { margin-top: 4px; color: var(--ink-3); font-size: 11.5px; }
+.metric.pass b { color: var(--green-ink); }
+.metric.fail b { color: var(--red-ink); }
+.metric.blocked b { color: var(--amber-ink); }
+.workflow-failed-case { grid-column: 1 / -1; padding: 9px 10px; border-radius: 7px; background: var(--red-soft); color: var(--red-ink); font-size: 12.5px; }
+.defect-card { flex-direction: row; }
+.defect-card > div { display: flex; flex: 1; flex-direction: column; gap: 5px; }
+.defect-card .badge { align-self: flex-start; }
+.defect-card .workflow-question { flex-basis: 100%; width: 100%; }
 .scroll-bottom { position: absolute; right: 28px; bottom: 154px; z-index: 20; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #b8c9e7; border-radius: 50%; background: #fff; color: var(--blue-ink); box-shadow: 0 5px 18px rgba(18, 34, 61, .16); font-size: 20px; }
 .scroll-bottom:hover { background: var(--blue-soft); }
+.qa-artifact { margin: 14px 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+.qa-artifact > header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: var(--blue-soft); color: var(--blue-ink); }
+.qa-artifact h2 { margin: 0; font-size: 14px; }
+.qa-artifact > header > span { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: #fff; font-size: 11px; }
+.qa-artifact-body { overflow-x: auto; padding: 4px 14px 12px; }
+.qa-artifact table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.qa-artifact td { padding: 8px 6px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
 .composer-wrap { width: 100%; max-width: 796px; margin: 30px auto; }
 .context-strip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px;
@@ -877,6 +969,9 @@ details[open] summary { color: var(--ink); }
   .example-tab { white-space: nowrap; }
   .scroll-bottom { right: 14px; bottom: 118px; }
   .example-summary-toggle small { max-width: 58vw; }
+  .workflow-info-grid, .workflow-check-grid, .scenario-grid { grid-template-columns: 1fr; }
+  .workflow-results { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .defect-card { flex-direction: column; }
   .example-cases-head { align-items: flex-start; flex-direction: column; }
   .example-case { align-items: flex-start; flex-direction: column; }
   .example-case .secondary { width: 100%; }

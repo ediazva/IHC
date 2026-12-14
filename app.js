@@ -501,12 +501,23 @@ const WORKFLOW_EXAMPLE = [
   ['user','Sí, se reproduce siempre con los mismos datos.'],
   ['assistant','El comportamiento se reproduce y los datos son correctos. He preparado un borrador del defecto con los pasos, el resultado esperado, el resultado obtenido y la evidencia. Revísalo antes de guardarlo.']
 ];
+function workflowVisual(text,index) {
+  if (index===2) return `<div class="workflow-card file-card"><span class="file-card-icon">▤</span><div><strong>requisitos-registro.md</strong><small>Documento de requisitos analizado</small></div><span class="badge blue">Analizado</span></div><p class="workflow-question">¿Quieres que use este documento como fuente principal?</p>`;
+  if (index===3) return `<div class="workflow-info-grid"><div class="workflow-card"><small>Aplicación</small><strong>ShopEasy</strong><span>Tienda online</span></div><div class="workflow-card"><small>Funcionalidad</small><strong>Registro de usuarios</strong><span>Crear una cuenta para comprar</span></div></div><p class="workflow-question">¿La aplicación y la funcionalidad son correctas?</p>`;
+  if (index===4) return `<div class="workflow-result-block"><h3>Requisitos confirmados</h3><div class="workflow-check-grid"><span>✓ Nombre obligatorio</span><span>✓ Correo válido</span><span>✓ Mínimo de 8 caracteres</span><span>✓ Una mayúscula</span><span>✓ Un número</span><span>✓ Correo no repetido</span></div><h3>Pendiente de confirmar</h3><div class="workflow-pending">⚠ Longitud máxima de la contraseña</div><p class="workflow-question">¿Conoces la longitud máxima o la dejamos pendiente?</p></div>`;
+  if (index===5) return `<div class="workflow-card warning-card"><strong>Regla pendiente</strong><span>No se ha definido la longitud máxima de la contraseña.</span><small>No se hará ninguna suposición.</small></div><p class="workflow-question">¿Quieres añadir esa regla o continúo con lo documentado?</p>`;
+  if (index===8) return `<div class="workflow-scenarios"><h3>Escenarios preparados</h3><div class="scenario-grid"><span>✓ Registro correcto</span><span>✓ Nombre vacío</span><span>✓ Correo inválido</span><span>✓ Contraseña corta</span><span>✓ Sin mayúscula</span><span>✓ Sin número</span><span>✓ Correo registrado</span></div><p class="workflow-question">¿Quieres revisar estos escenarios o añadir alguno?</p></div>`;
+  if (index===10) return `<div class="workflow-cases"><div class="workflow-case-summary"><strong>Casos de prueba preparados</strong><span>5 casos · Por revisar</span></div><div class="mini-case-list"><span>TC-01 · Registro válido</span><span>TC-02 · Contraseña corta</span><span>TC-03 · Sin mayúscula</span><span>TC-04 · Sin número</span><span>TC-05 · Correo registrado</span></div><p class="workflow-question">¿Quieres aprobar estos casos o modificar alguno?</p></div>`;
+  if (index===12) return `<div class="workflow-results"><div class="metric pass"><b>2</b><span>Aprobados</span></div><div class="metric fail"><b>1</b><span>Fallido</span></div><div class="metric blocked"><b>1</b><span>Bloqueado</span></div><div class="workflow-failed-case">× TC-02 · La página queda en blanco</div><p class="workflow-question">¿El fallo se reproduce al repetir los pasos?</p></div>`;
+  if (index===14) return `<div class="workflow-card defect-card"><div><small>Posible defecto · Reproducción confirmada</small><strong>La página queda en blanco con una contraseña de 7 caracteres</strong><span>Esperado: mostrar un mensaje de mínimo 8 caracteres.</span><span>Obtenido: página en blanco.</span></div><span class="badge amber">Borrador</span><p class="workflow-question">¿Quieres guardar este borrador o modificar algún dato?</p></div>`;
+  return `<p class="workflow-short-text">${text}</p>`;
+}
 function renderWorkflowExample() {
   $('#page-title').textContent='Registro de usuarios';
   $('#composer-area').hidden=false;
   $('#context').innerHTML=exampleWorkspace();
   $('#context').hidden=false;
-  $('#content').innerHTML=`<section class="final-example workflow-example"><header class="chat-heading"><div><h1>Revisión asistida</h1><p>La información se construye a partir de los documentos compartidos</p></div></header><section aria-label="Conversación">${WORKFLOW_EXAMPLE.map(([role,text,type])=>role==='user'?`<article class="message user"><div class="user-bubble">${type==='file'?`<span class="example-file">▤ requisitos-registro.md</span>`:text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
+  $('#content').innerHTML=`<section class="final-example workflow-example"><header class="chat-heading"><div><h1>Revisión asistida</h1><p>La información se construye a partir de los documentos compartidos</p></div></header><section aria-label="Conversación">${WORKFLOW_EXAMPLE.map(([role,text,type],index)=>role==='user'?`<article class="message user"><div class="user-bubble">${type==='file'?`<span class="example-file">▤ requisitos-registro.md</span>`:text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div>${workflowVisual(text,index)}</div></div></article>`).join('')}</section></section>`;
   $('#message').placeholder='Escribe la siguiente información…';
   $('#message').value='';
   updateComposer();
@@ -536,25 +547,121 @@ function render() {
 }
 function renderWelcomeComposer() {
   const welcome = $('#content')?.querySelector('.welcome-minimal');
-  if (!welcome || welcome.querySelector('.welcome-composer')) return;
-  const composer = document.querySelector('#composer-area .composer-wrap');
-  if (!composer) return;
-  const clone = composer.cloneNode(true);
-  clone.classList.add('welcome-composer');
-  clone.querySelector('#context')?.remove();
-  welcome.appendChild(clone);
-  clone.querySelector('#message').id='welcome-message';
-  clone.querySelector('label')?.setAttribute('for','welcome-message');
-  clone.querySelector('#attach').addEventListener('click',()=>$('#file').click());
-  clone.querySelector('textarea').addEventListener('input',e=>{
-    clone.querySelector('.send').disabled=!e.target.value.trim();
+  const area=document.querySelector('#composer-area');
+  const wrap=area?.querySelector('.composer-wrap');
+  if (!welcome || !area || !wrap) return;
+  area.hidden=false;
+  area.classList.add('composer-welcome');
+  wrap.classList.add('welcome-composer');
+  if (!welcome.contains(wrap)) welcome.appendChild(wrap);
+}
+let welcomeAI = null;
+function ensureWelcomeAI() {
+  if (welcomeAI || !globalThis.QaAssistantAI) return welcomeAI;
+  welcomeAI = globalThis.QaAssistantAI.create({
+    endpoint: '/api/qa-assistant',
+    local: false,
+    onUpdate: renderWelcomeAIState
   });
-  clone.querySelector('form').addEventListener('submit',e=>{
-    e.preventDefault();
-    const value=clone.querySelector('textarea').value.trim();
-    if(value){ newChat(); $('#message').value=value; submitMessage(value); }
+  return welcomeAI;
+}
+function renderWelcomeAIState(current) {
+  const host=$('#content')?.querySelector('.welcome-ai-conversation');
+  if (!host) return;
+  if ((current.messages||[]).length) activateWelcomeChat();
+  const messages=(current.messages||[]).map(item=>{
+    const body=`<div>${escapeHTML(item.content||item.text||'')}</div>`;
+    const question=item.role==='assistant'&&item.question
+      ? `<div class="welcome-ai-question">${escapeHTML(item.question)}</div>` : '';
+    const artifacts=item.role==='assistant'&&item.artifacts
+      ? renderWelcomeArtifacts(item.artifacts) : '';
+    return `<article class="welcome-ai-message ${item.role}"><b>${item.role==='user'?'Tú':'QA Assistant'}</b>${body}${artifacts}${question}</article>`;
+  }).join('');
+  host.innerHTML=messages+
+    (current.loading?'<p class="welcome-ai-loading">QA Assistant está preparando una respuesta…</p>':'')+
+    (current.error?`<p class="welcome-ai-error">${escapeHTML(current.error)}</p>`:'');
+  host.scrollTop=host.scrollHeight;
+  const input=$('#message');
+  const send=$('.composer .send');
+  if (input) input.disabled=!!current.loading;
+  if (send) send.disabled=!!current.loading || !input?.value.trim();
+  renderWelcomeSummary(current);
+}
+function renderWelcomeArtifacts(current) {
+  const blocks=[];
+  if(current.application||current.functionality) blocks.push(`<section class="welcome-ai-artifact"><h3>Contexto identificado</h3><div class="welcome-ai-facts">${current.application?`<div><small>Aplicación</small><strong>${escapeHTML(current.application)}</strong></div>`:''}${current.functionality?`<div><small>Funcionalidad</small><strong>${escapeHTML(current.functionality)}</strong></div>`:''}</div></section>`);
+  if(current.requirements?.length||current.rules?.length||current.acceptanceCriteria?.length) blocks.push(`<section class="welcome-ai-artifact"><h3>Información identificada</h3><ul>${[...(current.requirements||[]),...(current.rules||[]),...(current.acceptanceCriteria||[])].slice(0,8).map(item=>`<li>${escapeHTML(typeof item==='string'?item:item.text||item.name||item.description||JSON.stringify(item))}</li>`).join('')}</ul></section>`);
+  if(current.ambiguities?.length||current.assumptions?.length) blocks.push(`<section class="welcome-ai-artifact warning"><h3>Pendiente de confirmar</h3><ul>${[...(current.ambiguities||[]),...(current.assumptions||[])].slice(0,6).map(item=>`<li>${escapeHTML(typeof item==='string'?item:item.text||item.description||JSON.stringify(item))}</li>`).join('')}</ul></section>`);
+  if(current.scenarios?.length) blocks.push(`<section class="welcome-ai-artifact"><h3>Escenarios preparados <span>${current.scenarios.length}</span></h3><div class="welcome-ai-table scenario-table"><div><b>ID</b><b>Escenario</b><b>Tipo</b><b>Estado</b></div>${current.scenarios.slice(0,12).map((item,i)=>{const value=typeof item==='string'?{text:item}:item;const title=value.title||value.name||value.text||'Escenario';const type=value.type||(/válid|exitos|correct/i.test(title)?'Positivo':'Negativo');return `<div><span>ES-${String(i+1).padStart(2,'0')}</span><span>${escapeHTML(title)}</span><span>${escapeHTML(type)}</span><span>${escapeHTML(value.status||'Por revisar')}</span></div>`}).join('')}</div></section>`);
+  if(current.testCases?.length) blocks.push(`<section class="welcome-ai-artifact"><h3>Casos de prueba <span>${current.testCases.length}</span></h3><div class="welcome-ai-table"><div><b>ID</b><b>Caso</b><b>Estado</b></div>${current.testCases.slice(0,8).map((item,i)=>`<div><span>${escapeHTML(item.id||'TC-'+String(i+1).padStart(2,'0'))}</span><span>${escapeHTML(item.title||item.name||item.text||'Caso de prueba')}</span><span>${escapeHTML(item.status||'Por revisar')}</span></div>`).join('')}</div></section>`);
+  if(current.executions?.length) blocks.push(`<section class="welcome-ai-artifact"><h3>Resultados <span>${current.executions.length}</span></h3><ul>${current.executions.slice(0,8).map(item=>`<li>${escapeHTML(typeof item==='string'?item:(item.id||'Caso')+' · '+(item.status||item.result||'Sin estado'))}</li>`).join('')}</ul></section>`);
+  if(current.defects?.length) blocks.push(`<section class="welcome-ai-artifact warning"><h3>Defectos <span>${current.defects.length}</span></h3><ul>${current.defects.slice(0,6).map(item=>`<li>${escapeHTML(typeof item==='string'?item:item.title||item.description||item.text||'Defecto')}</li>`).join('')}</ul></section>`);
+  return blocks.join('');
+}
+async function sendWelcomeAI(text) {
+  const welcome=$('#content')?.querySelector('.welcome-minimal');
+  if (!welcome) return;
+  let host=welcome.querySelector('.welcome-ai-conversation');
+  if (!host) {
+    host=document.createElement('section');
+    host.className='welcome-ai-conversation';
+    host.setAttribute('aria-live','polite');
+    welcome.appendChild(host);
+  }
+  const composer=document.querySelector('#composer');
+  if (composer) {
+    const textarea=composer.querySelector('textarea');
+    const send=composer.querySelector('.send');
+    textarea.value='';
+    send.disabled=true;
+  }
+  try {
+    activateWelcomeChat();
+    await ensureWelcomeAI().send(text);
+  } catch (error) {
+    renderWelcomeAIState(ensureWelcomeAI().getState());
+  }
+}
+function activateWelcomeChat() {
+  const main=document.querySelector('.main');
+  if (main.classList.contains('ai-chat-active')) return;
+  main.classList.add('ai-chat-active');
+  const welcome=$('#content')?.querySelector('.welcome-minimal');
+  const wrap=document.querySelector('#composer-area .composer-wrap') ||
+    welcome?.querySelector('.composer-wrap');
+  if (wrap) document.querySelector('#composer-area').appendChild(wrap);
+  if (wrap) wrap.classList.remove('welcome-composer');
+  $('#composer-area').hidden=false;
+  $('#composer-area').classList.remove('composer-welcome');
+  $('#context').hidden=false;
+  $('#message').placeholder='Escribe tu respuesta…';
+  $('#message').focus();
+}
+function renderWelcomeSummary(current) {
+  const context=$('#context');
+  if (!context || !document.querySelector('.main.ai-chat-active')) return;
+  const counts=[
+    ['Requisitos', (current.requirements||[]).length+(current.rules||[]).length+(current.acceptanceCriteria||[]).length],
+    ['Casos', (current.testCases||[]).length],
+    ['Resultados', (current.executions||[]).length],
+    ['Defectos', (current.defects||[]).length]
+  ];
+  const section=(title,items,empty)=>{
+    const values=(items||[]).slice(0,8);
+    return `<section class="ai-summary-section"><h4>${title}<span>${items?.length||0}</span></h4>${values.length?`<ul>${values.map((item,index)=>`<li><span>${escapeHTML(typeof item==='string'?item:item.title||item.name||item.text||item.description||item.id||JSON.stringify(item))}</span><button type="button" data-summary-edit="${escapeHTML(title)}" data-summary-index="${index}">Editar</button></li>`).join('')}</ul>`:`<p>${empty}</p>`}</section>`;
+  };
+  const requirements=[...(current.requirements||[]),...(current.rules||[]),...(current.acceptanceCriteria||[])];
+  context.innerHTML=`<div class="ai-summary"><button type="button" class="ai-summary-toggle" aria-expanded="false" aria-controls="ai-summary-panel"><span>▦</span><b>Resumen</b><small>${counts.map(item=>item[0]+' '+item[1]).join(' · ')}</small><i>⌄</i></button><div id="ai-summary-panel" class="ai-summary-panel" hidden>${section('Requisitos',requirements,'Todavía no hay requisitos.')} ${section('Casos de prueba',current.testCases,'Se crearán después de aprobar los escenarios.')} ${section('Resultados',current.executions,'Los casos aún no se han ejecutado.')} ${section('Defectos',current.defects,'No hay defectos registrados.')}</div></div>`;
+  const toggle=context.querySelector('.ai-summary-toggle');
+  toggle.onclick=()=>{const panel=context.querySelector('.ai-summary-panel');const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));panel.hidden=open;};
+  context.querySelectorAll('[data-summary-edit]').forEach(button=>{
+    button.onclick=()=>{
+      const label=button.dataset.summaryEdit;
+      const input=$('#message');
+      input.value=`Quiero editar ${label.toLowerCase()} ${Number(button.dataset.summaryIndex)+1}: `;
+      input.focus();
+    };
   });
-  composer.closest('.composer-area').hidden=true;
 }
 function updateScrollBottom() {
   const button=$('#scroll-bottom'), viewport=$('#viewport');
@@ -796,7 +903,7 @@ document.addEventListener('click',e=>{
     content.hidden=true;
   }
 });
-document.addEventListener('submit',e=>{if(e.target.id==='composer'){e.preventDefault();submitMessage($('#message').value);return;}const form=e.target.closest('[data-form]');if(!form)return;e.preventDefault();const data=new FormData(form);const m=chat.messages.find(m=>m.id===form.dataset.id);if(form.dataset.form==='case'){const c=chat.cases.find(c=>c.id===form.dataset.case);c.name=data.get('name');c.data=data.get('data');c.expected=data.get('expected');c.approved=false;if(m.caseDrafts)delete m.caseDrafts[c.id];delete m.editCase;syncCases();notify('Caso actualizado. Requiere una nueva aprobación.');}else{m.defect=Object.fromEntries(data);m.approved=true;save();notify('Borrador aprobado localmente. No se ha enviado a Jira.');}renderChat();});
+document.addEventListener('submit',e=>{if(e.target.id==='composer'){e.preventDefault();if(route==='home'&&globalThis.QaAssistantAI){sendWelcomeAI($('#message').value);return;}submitMessage($('#message').value);return;}const form=e.target.closest('[data-form]');if(!form)return;e.preventDefault();const data=new FormData(form);const m=chat.messages.find(m=>m.id===form.dataset.id);if(form.dataset.form==='case'){const c=chat.cases.find(c=>c.id===form.dataset.case);c.name=data.get('name');c.data=data.get('data');c.expected=data.get('expected');c.approved=false;if(m.caseDrafts)delete m.caseDrafts[c.id];delete m.editCase;syncCases();notify('Caso actualizado. Requiere una nueva aprobación.');}else{m.defect=Object.fromEntries(data);m.approved=true;save();notify('Borrador aprobado localmente. No se ha enviado a Jira.');}renderChat();});
 document.addEventListener('input', e => {
   const form=e.target.closest('[data-form]');
   if (!form || !chat || !e.target.name) return;
@@ -813,7 +920,7 @@ document.addEventListener('input', e => {
   save();
 });
 $('#message').addEventListener('input',()=>{updateComposer();saveComposer();});
-$('#message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitMessage(e.target.value);}});
+$('#message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(route==='home'&&globalThis.QaAssistantAI)sendWelcomeAI(e.target.value);else submitMessage(e.target.value);}});
 $('#attach').addEventListener('click',()=>$('#file').click());
 $('#file').addEventListener('change',async e=>{const issues=[];for(const f of e.target.files){if(f.size>1024*1024){issues.push(`No se adjuntó ${f.name}: supera el límite de 1 MB. Reduce su tamaño y vuelve a intentarlo.`);continue;}let text='';if(/\.(txt|md|csv|json|log|html)$/i.test(f.name)){try{text=await f.text();}catch{issues.push(`No se pudo leer ${f.name}. Prueba de nuevo o pega su contenido.`);continue;}}else issues.push(`${f.name}: solo se adjunta la referencia. Pega el contenido para revisarlo.`);pendingFiles.push({name:f.name,text});}e.target.value='';$('#attachment-status').textContent=issues.map(s=>'⚠ '+s).join('\n');$('#attachment-status').hidden=!issues.length;renderAttachments();updateComposer();saveComposer();$('#message').focus();});
 $('#menu').addEventListener('click',()=>{const open=!$('#sidebar').classList.contains('open');$('#sidebar').classList.toggle('open',open);$('#scrim').hidden=!open;$('#menu').setAttribute('aria-expanded',String(open));if(open)$('#sidebar a').focus();});
