@@ -344,7 +344,8 @@ function closeMenu() { $('#sidebar').classList.remove('open'); $('#scrim').hidde
 function sidebar() {
   $('#project-count').textContent = state.projects.length;
   $('#project-list').innerHTML = state.projects.map(p=>`<a class="nav-item ${route===`project/${p.id}` || chat?.projectId===p.id?'active':''}" href="#project/${p.id}"><i class="project-icon" aria-hidden="true"></i><span>${escapeHTML(p.name)}</span><span class="project-arrow" aria-hidden="true">›</span></a>`).join('');
-  $('#history').innerHTML = state.chats.length ? state.chats.slice().reverse().map(c=>`<a class="nav-item ${chat?.id===c.id?'active':''}" href="#chat/${c.id}" title="${escapeHTML(c.title)}">◷ &nbsp;${escapeHTML(c.title)}</a>`).join('') : '<p class="empty-history">Tus conversaciones aparecerán aquí.</p>';
+  const preset=`<a class="nav-item ${route==='shopeasy'?'active':''}" href="#shopeasy" title="Registro de usuarios · ShopEasy">◷ &nbsp;Registro de usuarios · ShopEasy</a>`;
+  $('#history').innerHTML=preset+(state.chats.length ? state.chats.slice().reverse().map(c=>`<a class="nav-item ${chat?.id===c.id?'active':''}" href="#chat/${c.id}" title="${escapeHTML(c.title)}">◷ &nbsp;${escapeHTML(c.title)}</a>`).join('') : '');
 }
 function welcome() { return `<section class="welcome welcome-minimal"><div class="welcome-kicker"><span class="welcome-kicker-dot" aria-hidden="true"></span> Asistente de QA</div><h1>¿Qué necesitas <span>probar?</span></h1><p class="intro">Escribe una historia de usuario, un requisito o un fallo.</p></section>`; }
 function newChat(projectId=null) {
@@ -523,6 +524,60 @@ function renderWorkflowExample() {
   updateComposer();
   $('#viewport').scrollTop=0;
 }
+const SHOP_EASY_SCENARIOS=[
+  ['ES-01','Registro exitoso con datos válidos','Positivo','Por revisar'],
+  ['ES-02','Registro fallido por campo nombre vacío','Negativo','Por revisar'],
+  ['ES-03','Registro fallido por formato de correo inválido','Negativo','Por revisar'],
+  ['ES-04','Registro fallido por contraseña insegura','Negativo','Por revisar'],
+  ['ES-05','Registro fallido por correo ya registrado previamente','Negativo','Por revisar']
+];
+const SHOP_EASY_CASES=[
+  ['TC-01','Registro exitoso con datos válidos','Nombre, correo nuevo y contraseña válida','La cuenta se crea y el usuario accede a la tienda','Diseñado'],
+  ['TC-02','Nombre obligatorio','Nombre vacío y datos restantes válidos','Se muestra “El campo nombre es obligatorio”','Diseñado'],
+  ['TC-03','Correo inválido','Correo con formato incorrecto','Se muestra “El formato del correo es inválido”','Diseñado'],
+  ['TC-04','Contraseña insegura','Contraseña sin 8 caracteres, mayúscula o número','Se muestra el mensaje de validación correspondiente','Diseñado'],
+  ['TC-05','Correo ya registrado','Correo existente y contraseña válida','Se muestra un mensaje de correo ya registrado','Diseñado']
+];
+function shopEasyTable(headers, rows) {
+  return `<div class="shop-table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map((cell,index)=>`<td>${index===row.length-1?`<span class="semantic-status status-${String(cell).toLowerCase().replace(/\s+/g,'-')}">${escapeHTML(cell)}</span>`:escapeHTML(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function renderShopEasySummary() {
+  const req=['El nombre es obligatorio.','El correo debe tener un formato válido.','La contraseña requiere al menos 8 caracteres, una mayúscula y un número.','El correo no puede estar registrado previamente.'];
+  return `<section class="ai-summary shop-summary" aria-label="Resumen de QA"><button type="button" class="shop-summary-toggle" aria-expanded="false"><span>▦</span><b>Resumen QA</b><small>4 requisitos · 5 casos · 0 resultados · 0 defectos</small><i>⌄</i></button><div class="shop-summary-panel" hidden><section><h3>Requisitos <b>4</b></h3><ul>${req.map((r,i)=>`<li>${escapeHTML(r)}<button type="button" data-shop-edit="requisito ${i+1}">Editar</button><button type="button" data-shop-delete="requisito ${i+1}">Eliminar</button></li>`).join('')}</ul></section><section><h3>Casos de prueba <b>5</b></h3><ul>${SHOP_EASY_CASES.map(c=>`<li><span>${c[0]} · ${escapeHTML(c[1])}</span><button type="button" data-shop-edit="${c[0]}">Editar</button><button type="button" data-shop-delete="${c[0]}">Eliminar</button></li>`).join('')}</ul></section><section><h3>Resultados <b>0</b></h3><p>Aún no hay casos ejecutados.</p></section><section><h3>Defectos <b>0</b></h3><p>No hay defectos registrados.</p></section></div></section>`;
+}
+function renderShopEasy() {
+  $('#page-title').textContent='Registro de usuarios · ShopEasy';
+  $('#composer-area').hidden=false;
+  const messages=[
+    ['user','Hola tengo una serie de requisitos de como funciona mi aplicación'],
+    ['assistant','¡Hola! Con gusto te ayudo a analizar los requisitos de tu aplicación para comenzar con el proceso de QA.<br><br>¿Podrías indicarme el nombre de la aplicación, la funcionalidad que deseas probar y compartir la historia de usuario o documento de requisitos?'],
+    ['user','Aplicación: ShopEasy<br>Funcionalidad: Registro de usuarios<br><br>El usuario puede crear una cuenta para comprar productos.<br><br>Datos obligatorios: Nombre, Correo electrónico y Contraseña.<br><br>Reglas: el nombre es obligatorio, el correo debe tener un formato válido, la contraseña debe tener al menos 8 caracteres, una mayúscula y un número, y el correo no puede estar registrado previamente.<br><br>Criterios: con datos válidos se crea la cuenta, el usuario accede a la tienda y si el correo ya existe se muestra un mensaje de error.'],
+    ['assistant',`He registrado la información de ShopEasy y he separado lo confirmado de lo pendiente.<div class="shop-context"><b>Aplicación</b><span>ShopEasy</span><b>Funcionalidad</b><span>Registro de usuarios</span></div>${shopEasyTable(['Información','Estado'],[['Nombre obligatorio','Confirmado'],['Correo con formato válido','Confirmado'],['Contraseña segura','Confirmado'],['Mensaje exacto de validación','Pendiente']])}<p>Te recomiendo definir mensajes claros como “El campo nombre es obligatorio” y “El formato del correo es inválido”. ¿Quieres usar esos mensajes?</p>`],
+    ['user','Sí, quiero que me generes ahora casos de prueba'],
+    ['assistant',`He registrado las asunciones sobre los mensajes y preparado los escenarios principales.${shopEasyTable(['ID','Escenario','Tipo','Estado'],SHOP_EASY_SCENARIOS)}<p>Los escenarios negativos cubren las validaciones documentadas. ¿Estás de acuerdo para generar los casos de prueba?</p>`],
+    ['user','Sí estoy de acuerdo'],
+    ['assistant',`Hemos avanzado al diseño de pruebas y redactado los casos detallados.${shopEasyTable(['ID','Caso','Datos','Resultado esperado','Estado'],SHOP_EASY_CASES)}<p>Revisa y aprueba estos casos antes de ejecutarlos.</p>`]
+  ];
+  $('#content').innerHTML=`<section class="final-example shop-easy-chat"><header class="chat-heading"><div><h1>Registro de usuarios</h1><p>ShopEasy · Revisión de requisitos y diseño de pruebas</p></div></header><section aria-label="Conversación">${messages.map(([role,text])=>role==='user'?`<article class="message user"><div class="user-bubble">${text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
+  $('#context').innerHTML=renderShopEasySummary();
+  $('#context').hidden=false;
+  $('#message').placeholder='Escribe tu respuesta…';
+  $('#message').value='';
+  pendingFiles=[];
+  renderAttachments();
+  updateComposer();
+  $('#viewport').scrollTop=0;
+}
+function submitShopEasy(text) {
+  const value=String(text||'').trim();
+  if(!value) return;
+  const section=$('#content .shop-easy-chat section[aria-label="Conversación"]');
+  if(!section) return;
+  section.insertAdjacentHTML('beforeend',`<article class="message user"><div class="user-bubble">${escapeHTML(value)}</div></article><article class="message"><div class="assistant-layout"><span class="avatar">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">He recibido tu comentario. Lo tendré en cuenta para revisar los requisitos y los casos de prueba. ¿Qué elemento deseas modificar?</div></div></div></article>`);
+  $('#message').value='';
+  updateComposer();
+  $('#viewport').scrollTop=$('#viewport').scrollHeight;
+}
 function render() {
   saveComposer();
   route=decodeURIComponent(location.hash.slice(1)) || 'home'; closeMenu();
@@ -531,6 +586,7 @@ function render() {
   $('#context').hidden=true;
   if(route==='example'){ renderFinalExample(); sidebar(); return; }
   if(route==='workflow-example'){ renderWorkflowExample(); sidebar(); return; }
+  if(route==='shopeasy'){ $('#composer-area').hidden=false; renderShopEasy(); sidebar(); return; }
   if(route==='home'){ $('#content').innerHTML=welcome(); $('#page-title').textContent='Nueva conversación'; renderWelcomeComposer(); }
   else if(route.startsWith('project/')){ const p=state.projects.find(p=>p.id===route.split('/')[1]); if(!p){location.hash='home';return;} $('#content').innerHTML=renderProject(p); $('#page-title').textContent=p.name; $('#context').hidden=false; $('#context').innerHTML=`Proyecto: ${escapeHTML(p.name)} · ${p.documents.length} fuente(s)`; }
   else if(chat)renderChat();
@@ -847,6 +903,14 @@ function renderAttachments(){$('#attachments').innerHTML=pendingFiles.map((f,i)=
 function updateComposer(){$('.send').disabled=busy||(!$('#message').value.trim()&&!pendingFiles.length);$('#message').style.height='auto';$('#message').style.height=Math.min(150,Math.max(49,$('#message').scrollHeight))+'px';}
 document.addEventListener('click',e=>{const remove=e.target.closest('[data-remove]');if(remove){pendingFiles.splice(Number(remove.dataset.remove),1);renderAttachments();updateComposer();saveComposer();return;}const el=e.target.closest('[data-action]');if(el){if(busy){notify('Espera a que termine la respuesta.');return;}handleAction(el.dataset.action,el);}});
 document.addEventListener('click',e=>{
+  if (route === 'shopeasy') {
+    const toggle=e.target.closest('.shop-summary-toggle');
+    if(toggle){const panel=toggle.nextElementSibling;const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));panel.hidden=open;return;}
+    const edit=e.target.closest('[data-shop-edit]');
+    if(edit){$('#message').value=`Quiero editar ${edit.dataset.shopEdit}: `;updateComposer();$('#message').focus();return;}
+    const remove=e.target.closest('[data-shop-delete]');
+    if(remove && confirm(`¿Eliminar ${remove.dataset.shopDelete}?`)){remove.closest('li')?.remove();notify('Elemento eliminado del resumen.');return;}
+  }
   const summaryToggle=e.target.closest('[data-example-summary-toggle]');
   if (summaryToggle && route === 'example') {
     const content=document.getElementById('example-summary-content');
@@ -903,7 +967,7 @@ document.addEventListener('click',e=>{
     content.hidden=true;
   }
 });
-document.addEventListener('submit',e=>{if(e.target.id==='composer'){e.preventDefault();if(route==='home'&&globalThis.QaAssistantAI){sendWelcomeAI($('#message').value);return;}submitMessage($('#message').value);return;}const form=e.target.closest('[data-form]');if(!form)return;e.preventDefault();const data=new FormData(form);const m=chat.messages.find(m=>m.id===form.dataset.id);if(form.dataset.form==='case'){const c=chat.cases.find(c=>c.id===form.dataset.case);c.name=data.get('name');c.data=data.get('data');c.expected=data.get('expected');c.approved=false;if(m.caseDrafts)delete m.caseDrafts[c.id];delete m.editCase;syncCases();notify('Caso actualizado. Requiere una nueva aprobación.');}else{m.defect=Object.fromEntries(data);m.approved=true;save();notify('Borrador aprobado localmente. No se ha enviado a Jira.');}renderChat();});
+document.addEventListener('submit',e=>{if(e.target.id==='composer'){e.preventDefault();if(route==='shopeasy'){submitShopEasy($('#message').value);return;}if(route==='home'&&globalThis.QaAssistantAI){sendWelcomeAI($('#message').value);return;}submitMessage($('#message').value);return;}const form=e.target.closest('[data-form]');if(!form)return;e.preventDefault();const data=new FormData(form);const m=chat.messages.find(m=>m.id===form.dataset.id);if(form.dataset.form==='case'){const c=chat.cases.find(c=>c.id===form.dataset.case);c.name=data.get('name');c.data=data.get('data');c.expected=data.get('expected');c.approved=false;if(m.caseDrafts)delete m.caseDrafts[c.id];delete m.editCase;syncCases();notify('Caso actualizado. Requiere una nueva aprobación.');}else{m.defect=Object.fromEntries(data);m.approved=true;save();notify('Borrador aprobado localmente. No se ha enviado a Jira.');}renderChat();});
 document.addEventListener('input', e => {
   const form=e.target.closest('[data-form]');
   if (!form || !chat || !e.target.name) return;
@@ -920,7 +984,7 @@ document.addEventListener('input', e => {
   save();
 });
 $('#message').addEventListener('input',()=>{updateComposer();saveComposer();});
-$('#message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(route==='home'&&globalThis.QaAssistantAI)sendWelcomeAI(e.target.value);else submitMessage(e.target.value);}});
+$('#message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(route==='shopeasy')submitShopEasy(e.target.value);else if(route==='home'&&globalThis.QaAssistantAI)sendWelcomeAI(e.target.value);else submitMessage(e.target.value);}});
 $('#attach').addEventListener('click',()=>$('#file').click());
 $('#file').addEventListener('change',async e=>{const issues=[];for(const f of e.target.files){if(f.size>1024*1024){issues.push(`No se adjuntó ${f.name}: supera el límite de 1 MB. Reduce su tamaño y vuelve a intentarlo.`);continue;}let text='';if(/\.(txt|md|csv|json|log|html)$/i.test(f.name)){try{text=await f.text();}catch{issues.push(`No se pudo leer ${f.name}. Prueba de nuevo o pega su contenido.`);continue;}}else issues.push(`${f.name}: solo se adjunta la referencia. Pega el contenido para revisarlo.`);pendingFiles.push({name:f.name,text});}e.target.value='';$('#attachment-status').textContent=issues.map(s=>'⚠ '+s).join('\n');$('#attachment-status').hidden=!issues.length;renderAttachments();updateComposer();saveComposer();$('#message').focus();});
 $('#menu').addEventListener('click',()=>{const open=!$('#sidebar').classList.contains('open');$('#sidebar').classList.toggle('open',open);$('#scrim').hidden=!open;$('#menu').setAttribute('aria-expanded',String(open));if(open)$('#sidebar a').focus();});
