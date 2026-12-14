@@ -266,13 +266,23 @@ eh.resetCalibration();</div>
           en ese caso el mapa se queda fijo en la pantalla y no acompaña al scroll.
         </p>
         <p>
+          Pulsa <strong>Tiempo</strong> en el dock inferior izquierdo: se abre la línea temporal con
+          reproducción, slider, velocidad y la ruta numerada de fijaciones. La ruta muestra en qué
+          orden miraste cada zona; el heatmap se puede rebobinar hasta cualquier instante.
+        </p>
+        <p>
+          La ruta se dibuja sobre el documento y se mueve con el scroll igual que el heatmap. Al
+          pulsar <strong>Ahora</strong> vuelves al final y la sesión sigue creciendo en vivo. Con
+          <strong>×</strong> cierras el panel y se restaura el heatmap completo.
+        </p>
+        <p>
           Prueba a ocultar la cámara con el botón <strong>Cámara</strong> del dock inferior izquierdo:
           el heatmap debe seguir funcionando. Después oculta el heatmap y comprueba que la cámara
           sigue dando feedback de encuadre. Son dos capas independientes.
         </p>
         <p>
           El atajo <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>H</kbd> oculta o muestra todas las capas
-          del módulo (cámara, heatmap, badge y controles) sin modificar la página.
+          del módulo (cámara, heatmap, ruta, badge y controles) sin modificar la página.
         </p>
       </div>
     </section>
@@ -321,6 +331,16 @@ eh.resetCalibration();</div>
           blur: 0.85,
           maxValueMs: 1000,
           pauseWhenHidden: false
+        },
+
+        temporal: {
+          enabled: true,
+          showPath: true,
+          fixationRadius: 60,
+          fixationMinMs: 120,
+          maxLabels: 60,
+          speeds: [1, 2, 4],
+          autoPlay: false
         },
 
         calibration: {

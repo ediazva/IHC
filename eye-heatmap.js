@@ -13,14 +13,18 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   var IDS = {
     badge: 'eyeheat-badge',
     controls: 'eyeheat-controls',
     heatmap: 'eyeheat-heatmap',
+    path: 'eyeheat-path',
+    temporal: 'eyeheat-temporal',
     styles: 'eyeheat-styles'
   };
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
 
   function detectBase() {
     var current = document.currentScript;
@@ -67,6 +71,18 @@
       zIndex: 2147483000,
       pauseWhenHidden: false, // si true, ocultar congela la recolección
       gradient: null          // opcional: {0.25:'blue', 0.55:'lime', ...}
+    },
+
+    temporal: {
+      enabled: true,           // añade el botón Tiempo y graba la sesión
+      showPath: true,          // la ruta de fijaciones se activa al abrir el panel
+      fixationRadius: 60,      // radio en px para agrupar muestras en una fijación
+      fixationMinMs: 120,      // duración mínima para dibujar una fijación
+      fixationGapMs: 500,      // un hueco mayor inicia una fijación nueva
+      maxLabels: 60,           // números máximos dibujados en la ruta
+      maxSamples: 30000,       // límite de muestras guardadas
+      speeds: [1, 2, 4],
+      autoPlay: false          // reproducir al abrir el panel
     },
 
     calibration: {
@@ -188,6 +204,10 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
   }
 
+  function clearNode(el) {
+    while (el && el.firstChild) el.removeChild(el.firstChild);
+  }
+
   function matchesHotkey(event, spec) {
     if (!spec) return false;
     var parts = spec.split('+').map(function (part) { return part.trim(); }).filter(Boolean);
@@ -274,7 +294,83 @@
     '}',
     '#' + IDS.controls + ' button:hover{background:rgba(255,255,255,.22);}',
     '#' + IDS.controls + ' button[aria-pressed="false"]{opacity:.45;}',
-    '#' + IDS.controls + ' button:focus-visible{outline:2px solid #fff;outline-offset:2px;}'
+    '#' + IDS.controls + ' button:focus-visible{outline:2px solid #fff;outline-offset:2px;}',
+    '#' + IDS.temporal + '{',
+    '  position:fixed;',
+    '  left:50%;',
+    '  bottom:64px;',
+    '  z-index:2147483647;',
+    '  display:none;',
+    '  align-items:center;',
+    '  justify-content:center;',
+    '  flex-wrap:wrap;',
+    '  gap:8px;',
+    '  max-width:calc(100vw - 32px);',
+    '  padding:8px 10px;',
+    '  border-radius:12px;',
+    '  background:rgba(17,17,17,.9);',
+    '  color:#fff;',
+    '  font:500 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;',
+    '  box-shadow:0 6px 20px rgba(0,0,0,.28);',
+    '  transform:translateX(-50%);',
+    '}',
+    '#' + IDS.temporal + '.eyeheat-open{display:flex;}',
+    '#' + IDS.temporal + ' button{',
+    '  appearance:none;',
+    '  border:0;',
+    '  border-radius:8px;',
+    '  padding:7px 9px;',
+    '  background:rgba(255,255,255,.12);',
+    '  color:#fff;',
+    '  font:600 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;',
+    '  cursor:pointer;',
+    '}',
+    '#' + IDS.temporal + ' button:hover{background:rgba(255,255,255,.22);}',
+    '#' + IDS.temporal + ' button[aria-pressed="false"]{opacity:.45;}',
+    '#' + IDS.temporal + ' button[data-eyeheat-temporal="play"]{min-width:34px;}',
+    '#' + IDS.temporal + ' button[data-eyeheat-temporal="speed"]{min-width:34px;}',
+    '#' + IDS.temporal + ' button:focus-visible{outline:2px solid #fff;outline-offset:2px;}',
+    '#' + IDS.temporal + ' input[type="range"]{',
+    '  width:160px;',
+    '  min-width:110px;',
+    '  accent-color:#7d97ff;',
+    '  cursor:pointer;',
+    '}',
+    '#' + IDS.temporal + ' .eyeheat-temporal-clock{',
+    '  min-width:38px;',
+    '  text-align:right;',
+    '  font-variant-numeric:tabular-nums;',
+    '}',
+    '#' + IDS.temporal + ' .eyeheat-temporal-duration{',
+    '  opacity:.62;',
+    '  font-variant-numeric:tabular-nums;',
+    '}',
+    '#' + IDS.path + '{',
+    '  pointer-events:none!important;',
+    '  display:none;',
+    '  overflow:visible;',
+    '}',
+    '#' + IDS.path + ' .eyeheat-path-line{',
+    '  fill:none;',
+    '  stroke:rgba(255,255,255,.55);',
+    '  stroke-width:1.5;',
+    '  stroke-linecap:round;',
+    '  stroke-linejoin:round;',
+    '}',
+    '#' + IDS.path + ' .eyeheat-path-dot{',
+    '  stroke:#fff;',
+    '  stroke-width:1.5;',
+    '}',
+    '#' + IDS.path + ' .eyeheat-path-label{',
+    '  fill:#fff;',
+    '  font:700 11px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;',
+    '  text-anchor:middle;',
+    '  dominant-baseline:central;',
+    '  paint-order:stroke;',
+    '  stroke:rgba(0,0,0,.7);',
+    '  stroke-width:2.5px;',
+    '  stroke-linejoin:round;',
+    '}'
   ].join('\n');
 
   function injectStyles() {
@@ -316,6 +412,27 @@
         dirty: false,
         dims: null
       },
+      temporal: {
+        enabled: !!cfg.temporal.enabled,
+        visible: false,
+        active: false,
+        playing: false,
+        follow: true,
+        pathVisible: false,
+        pathInitialized: false,
+        speed: 1,
+        t0: null,
+        samples: [],
+        fixations: [],
+        cluster: null,
+        playhead: 0,
+        appliedIndex: 0,
+        lastFrame: 0,
+        raf: 0,
+        uiRaf: 0,
+        pathRaf: 0,
+        pathDims: null
+      },
       cal: {
         active: false,
         clicks: 0,
@@ -332,6 +449,12 @@
     var resizeRaf = 0;
     var cleanupFns = [];
     var heatOrigin = { x: 0, y: 0 };
+    var pathOrigin = { x: 0, y: 0 };
+
+    var speeds = Array.isArray(cfg.temporal.speeds) && cfg.temporal.speeds.length
+      ? cfg.temporal.speeds.map(function (value) { return Math.max(0.1, Number(value) || 1); })
+      : [1, 2, 4];
+    state.temporal.speed = speeds[0];
 
     function reportError(err) {
       try {
@@ -415,10 +538,28 @@
     }
 
     function heatSize() {
-      return heatMode() === 'viewport' ? viewport() : documentSize();
+      if (heatMode() === 'viewport') return viewport();
+      return contentSize();
     }
 
-    function measureHeatOrigin(el, dims) {
+    function overlayList() {
+      return [document.getElementById(IDS.heatmap), document.getElementById(IDS.path)]
+        .filter(function (el) { return !!el; });
+    }
+
+    // Los overlays son absolutos y pueden agrandar el documento. Se ocultan
+    // mientras se mide para que al encoger la página no se detecte como altura
+    // propia del contenido.
+    function contentSize() {
+      var els = overlayList();
+      var prev = els.map(function (el) { return el.style.display; });
+      els.forEach(function (el) { el.style.display = 'none'; });
+      var dims = documentSize();
+      els.forEach(function (el, i) { el.style.display = prev[i]; });
+      return dims;
+    }
+
+    function measureOverlayOrigin(el, dims) {
       // Se hace con el overlay fuera de la vista (visibility:hidden) para no
       // provocar un parpadeo. Así el origen (0,0) del canvas coincide con el
       // origen real del documento aunque el host tenga márgenes o un
@@ -434,39 +575,42 @@
 
       var rect = el.getBoundingClientRect();
       var scroll = scrollPos();
-      heatOrigin = { x: rect.left + scroll.x, y: rect.top + scroll.y };
+      var origin = { x: rect.left + scroll.x, y: rect.top + scroll.y };
 
       el.style.display = prevDisplay;
       el.style.visibility = prevVisibility;
+      return origin;
     }
 
-    function applyHeatGeometry(el, measure) {
+    function applyOverlayGeometry(el, origin, measure, zIndex) {
       var mode = heatMode();
-      var prevDisplay = el.style.display;
-
-      // El overlay no debe contar para el tamaño del documento: si no, al
-      // encoger la página su propia altura antigua impediría detectar el
-      // cambio y dejaría espacio en blanco extra.
-      if (mode === 'document') el.style.display = 'none';
       var dims = heatSize();
-      if (mode === 'document') el.style.display = prevDisplay;
 
       if (mode === 'viewport') {
-        heatOrigin = { x: 0, y: 0 };
+        origin.x = 0;
+        origin.y = 0;
         el.style.setProperty('position', 'fixed', 'important');
         el.style.setProperty('left', '0px', 'important');
         el.style.setProperty('top', '0px', 'important');
       } else {
         el.style.setProperty('position', 'absolute', 'important');
-        if (measure) measureHeatOrigin(el, dims);
-        el.style.setProperty('left', (-heatOrigin.x) + 'px', 'important');
-        el.style.setProperty('top', (-heatOrigin.y) + 'px', 'important');
+        if (measure) {
+          var measured = measureOverlayOrigin(el, dims);
+          origin.x = measured.x;
+          origin.y = measured.y;
+        }
+        el.style.setProperty('left', (-origin.x) + 'px', 'important');
+        el.style.setProperty('top', (-origin.y) + 'px', 'important');
       }
 
       el.style.setProperty('width', dims.w + 'px', 'important');
       el.style.setProperty('height', dims.h + 'px', 'important');
-      el.style.setProperty('z-index', String(cfg.heatmap.zIndex), 'important');
+      el.style.setProperty('z-index', String(zIndex), 'important');
       return dims;
+    }
+
+    function applyHeatGeometry(el, measure) {
+      return applyOverlayGeometry(el, heatOrigin, measure, cfg.heatmap.zIndex);
     }
 
     function ensureHeatmap() {
@@ -547,6 +691,668 @@
       syncControls();
     }
 
+    // ------------------------------------------------------------------ temporal
+
+    function nowMs() {
+      if (global.performance && typeof global.performance.now === 'function') {
+        return global.performance.now();
+      }
+      return Date.now();
+    }
+
+    function formatTime(ms) {
+      var total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      var minutes = Math.floor(total / 60);
+      var seconds = total % 60;
+      return (minutes < 10 ? '0' : '') + minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
+    }
+
+    function temporalDuration() {
+      var samples = state.temporal.samples;
+      return samples.length ? samples[samples.length - 1].t : 0;
+    }
+
+    function sampleCountAt(t) {
+      if (t <= 0) return 0;
+      var samples = state.temporal.samples;
+      var lo = 0;
+      var hi = samples.length;
+      while (lo < hi) {
+        var mid = (lo + hi) >> 1;
+        if (samples[mid].t <= t) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
+
+    function heatAddSample(sample) {
+      if (!state.heat.instance) return;
+      state.heat.instance.addData({
+        x: Math.round(sample.x),
+        y: Math.round(sample.y),
+        value: Math.round(sample.value)
+      });
+    }
+
+    function heatAddRange(from, to) {
+      if (!state.heat.instance) return;
+      var samples = state.temporal.samples;
+      for (var i = from; i < to; i++) {
+        heatAddSample(samples[i]);
+      }
+    }
+
+    function heatRebuild(count) {
+      if (!state.heat.instance) return;
+      var samples = state.temporal.samples;
+      var data = [];
+      for (var i = 0; i < count && i < samples.length; i++) {
+        data.push({
+          x: samples[i].x,
+          y: samples[i].y,
+          value: samples[i].value
+        });
+      }
+      state.heat.instance.setData({
+        data: data,
+        max: cfg.heatmap.maxValueMs,
+        min: 0
+      });
+    }
+
+    // Lleva el heatmap al instante t: avanza solo con las muestras nuevas o
+    // reconstruye si hay que retroceder.
+    function heatSeek(t) {
+      var count = sampleCountAt(t);
+      var applied = state.temporal.appliedIndex;
+      if (count < applied) {
+        heatRebuild(count);
+      } else if (count > applied) {
+        heatAddRange(applied, count);
+      }
+      state.temporal.appliedIndex = count;
+    }
+
+    function finalizeFixation() {
+      var cluster = state.temporal.cluster;
+      state.temporal.cluster = null;
+      if (!cluster || cluster.sw <= 0) return;
+      if (cluster.sw < Math.max(0, Number(cfg.temporal.fixationMinMs) || 0)) return;
+      state.temporal.fixations.push({
+        x: cluster.sx / cluster.sw,
+        y: cluster.sy / cluster.sw,
+        start: cluster.t0,
+        end: cluster.t1,
+        duration: cluster.sw
+      });
+    }
+
+    function fixationFeed(sample, index) {
+      var radius = Math.max(1, Number(cfg.temporal.fixationRadius) || 60);
+      var gap = Math.max(0, Number(cfg.temporal.fixationGapMs) || 500);
+      var weight = Math.max(1, Number(sample.value) || 1);
+      var cluster = state.temporal.cluster;
+
+      if (cluster) {
+        var cx = cluster.sx / cluster.sw;
+        var cy = cluster.sy / cluster.sw;
+        var dx = sample.x - cx;
+        var dy = sample.y - cy;
+        if (sample.t - cluster.t1 > gap || dx * dx + dy * dy > radius * radius) {
+          finalizeFixation();
+          cluster = null;
+        }
+      }
+
+      if (!cluster) {
+        state.temporal.cluster = {
+          sx: sample.x * weight,
+          sy: sample.y * weight,
+          sw: weight,
+          t0: sample.t,
+          t1: sample.t,
+          i0: index
+        };
+      } else {
+        cluster.sx += sample.x * weight;
+        cluster.sy += sample.y * weight;
+        cluster.sw += weight;
+        cluster.t1 = sample.t;
+      }
+    }
+
+    function recomputeFixations() {
+      state.temporal.fixations = [];
+      state.temporal.cluster = null;
+      var samples = state.temporal.samples;
+      for (var i = 0; i < samples.length; i++) fixationFeed(samples[i], i);
+    }
+
+    function trimTemporal() {
+      var max = Math.max(200, Number(cfg.temporal.maxSamples) || 30000);
+      var samples = state.temporal.samples;
+      if (samples.length <= max + 500) return;
+      var drop = samples.length - max;
+      samples.splice(0, drop);
+      state.temporal.appliedIndex = Math.max(0, state.temporal.appliedIndex - drop);
+      recomputeFixations();
+    }
+
+    function temporalRecord(sample, stamp) {
+      var t = state.temporal;
+      if (!t.enabled) return null;
+      if (t.t0 === null) t.t0 = stamp;
+      var rel = Math.max(0, stamp - t.t0);
+      var last = t.samples.length ? t.samples[t.samples.length - 1] : null;
+      if (last && rel < last.t) rel = last.t;
+
+      var rec = {
+        t: rel,
+        x: Math.round(sample.x),
+        y: Math.round(sample.y),
+        value: Math.max(1, Math.round(sample.value))
+      };
+      t.samples.push(rec);
+      fixationFeed(rec, t.samples.length - 1);
+      trimTemporal();
+
+      if (t.active && t.follow) {
+        t.playhead = rel;
+        scheduleTemporalUI();
+        schedulePathRender();
+      } else if (t.visible) {
+        scheduleTemporalUI();
+        schedulePathRender();
+      }
+      return rec;
+    }
+
+    function truncatedCluster(cutoff) {
+      var cluster = state.temporal.cluster;
+      if (!cluster || cluster.sw <= 0) return null;
+
+      var samples = state.temporal.samples;
+      var sx = 0;
+      var sy = 0;
+      var sw = 0;
+      var t0 = null;
+      var t1 = null;
+
+      for (var i = cluster.i0 || 0; i < samples.length; i++) {
+        var sample = samples[i];
+        if (sample.t > cutoff) break;
+        var weight = Math.max(1, Number(sample.value) || 1);
+        sx += sample.x * weight;
+        sy += sample.y * weight;
+        sw += weight;
+        if (t0 === null) t0 = sample.t;
+        t1 = sample.t;
+      }
+
+      if (!sw || sw < Math.max(0, Number(cfg.temporal.fixationMinMs) || 0)) return null;
+      return {
+        x: sx / sw,
+        y: sy / sw,
+        start: t0 === null ? cluster.t0 : t0,
+        end: t1 === null ? cluster.t1 : t1,
+        duration: sw
+      };
+    }
+
+    function provisionalFixation() {
+      return truncatedCluster(Infinity);
+    }
+
+    function fixationCountAt(t) {
+      if (t <= 0) return 0;
+      var list = state.temporal.fixations;
+      var lo = 0;
+      var hi = list.length;
+      while (lo < hi) {
+        var mid = (lo + hi) >> 1;
+        if (list[mid].start <= t) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
+
+    function pathZIndex() {
+      return Math.min(2147483646, (Number(cfg.heatmap.zIndex) || 2147483000) + 1);
+    }
+
+    function ensurePath() {
+      if (!cfg.temporal.enabled) return null;
+      var svg = document.getElementById(IDS.path);
+      if (svg) return svg;
+      var parent = rootNode();
+      svg = document.createElementNS(SVGNS, 'svg');
+      svg.setAttribute('id', IDS.path);
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      parent.appendChild(svg);
+      return svg;
+    }
+
+    function applyPathGeometry(svg, measure) {
+      var dims = applyOverlayGeometry(svg, pathOrigin, measure, pathZIndex());
+      svg.setAttribute('viewBox', '0 0 ' + dims.w + ' ' + dims.h);
+      svg.setAttribute('width', String(dims.w));
+      svg.setAttribute('height', String(dims.h));
+      state.temporal.pathDims = { w: dims.w, h: dims.h };
+      return dims;
+    }
+
+    function hidePath() {
+      var svg = document.getElementById(IDS.path);
+      if (!svg) return;
+      svg.style.setProperty('display', 'none', 'important');
+      clearNode(svg);
+      state.temporal.pathDims = null;
+    }
+
+    function shouldShowPath() {
+      var t = state.temporal;
+      return t.enabled && t.pathVisible && t.visible &&
+        !state.uiAllHidden && !state.controlsSuppressed && !state.destroyed;
+    }
+
+    function schedulePathRender() {
+      var t = state.temporal;
+      if (t.pathRaf || state.destroyed) return;
+      t.pathRaf = requestAnimationFrame(function () {
+        t.pathRaf = 0;
+        renderPath();
+      });
+    }
+
+    function renderPath() {
+      var t = state.temporal;
+      if (!shouldShowPath()) {
+        hidePath();
+        return;
+      }
+
+      var svg = ensurePath();
+      if (!svg) return;
+
+      if (!t.pathDims) applyPathGeometry(svg, true);
+      svg.style.setProperty('display', 'block', 'important');
+
+      var cutoff = t.active && !t.follow ? t.playhead : Infinity;
+      var count = cutoff === Infinity ? t.fixations.length : fixationCountAt(cutoff);
+      var current = truncatedCluster(cutoff);
+      if (current && current.start > cutoff) current = null;
+      if (cutoff <= 0) current = null;
+      var total = count + (current ? 1 : 0);
+
+      clearNode(svg);
+      if (!total) return;
+
+      var points = [];
+      for (var i = 0; i < total; i++) points.push(
+        Math.round((i < count ? t.fixations[i].x : current.x)) + ',' +
+        Math.round((i < count ? t.fixations[i].y : current.y))
+      );
+      if (total > 1) {
+        var line = document.createElementNS(SVGNS, 'polyline');
+        line.setAttribute('class', 'eyeheat-path-line');
+        line.setAttribute('points', points.join(' '));
+        svg.appendChild(line);
+      }
+
+      var labels = Math.max(1, Number(cfg.temporal.maxLabels) || 60);
+      var stride = Math.max(1, Math.ceil(total / labels));
+      var duration = Math.max(1, temporalDuration());
+
+      for (var j = 0; j < total; j++) {
+        var fixation = j < count ? t.fixations[j] : current;
+        var radius = Math.max(7, Math.min(16, 6 + Math.sqrt(Math.max(1, fixation.duration)) / 3));
+        var hue = Math.round(210 - 210 * Math.min(1, fixation.start / duration));
+
+        var dot = document.createElementNS(SVGNS, 'circle');
+        dot.setAttribute('class', 'eyeheat-path-dot');
+        dot.setAttribute('cx', String(Math.round(fixation.x)));
+        dot.setAttribute('cy', String(Math.round(fixation.y)));
+        dot.setAttribute('r', radius.toFixed(1));
+        dot.setAttribute('style', 'fill:hsl(' + hue + ',78%,48%)');
+        svg.appendChild(dot);
+
+        if (j % stride === 0 || j === total - 1) {
+          var label = document.createElementNS(SVGNS, 'text');
+          label.setAttribute('class', 'eyeheat-path-label');
+          label.setAttribute('x', String(Math.round(fixation.x)));
+          label.setAttribute('y', String(Math.round(fixation.y)));
+          label.textContent = String(j + 1);
+          svg.appendChild(label);
+        }
+      }
+    }
+
+    function ensureTemporal() {
+      if (state.destroyed || !cfg.temporal.enabled) return null;
+      var panel = document.getElementById(IDS.temporal);
+      if (panel) return panel;
+
+      panel = document.createElement('div');
+      panel.id = IDS.temporal;
+      panel.setAttribute('role', 'group');
+      panel.setAttribute('aria-label', 'Línea temporal de la mirada');
+
+      function makeButton(action, text, title, ariaLabel) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.eyeheatTemporal = action;
+        button.textContent = text;
+        if (title) button.title = title;
+        if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
+        panel.appendChild(button);
+        return button;
+      }
+
+      makeButton('play', '▶', 'Reproducir / pausar', 'Reproducir');
+
+      var clock = document.createElement('span');
+      clock.className = 'eyeheat-temporal-clock';
+      clock.dataset.eyeheatClock = '';
+      clock.textContent = '00:00';
+      panel.appendChild(clock);
+
+      var slider = document.createElement('input');
+      slider.type = 'range';
+      slider.min = '0';
+      slider.max = '1';
+      slider.step = '1';
+      slider.value = '0';
+      slider.dataset.eyeheatSlider = '';
+      slider.setAttribute('aria-label', 'Línea temporal');
+      panel.appendChild(slider);
+
+      var duration = document.createElement('span');
+      duration.className = 'eyeheat-temporal-duration';
+      duration.dataset.eyeheatDuration = '';
+      duration.textContent = '00:00';
+      panel.appendChild(duration);
+
+      makeButton('speed', '1×', 'Cambiar velocidad');
+
+      var pathButton = makeButton('path', 'Ruta', 'Mostrar u ocultar la ruta de fijaciones');
+      pathButton.setAttribute('aria-pressed', 'true');
+
+      makeButton('live', 'Ahora', 'Volver al final y seguir en vivo');
+      makeButton('close', '×', 'Cerrar', 'Cerrar panel');
+
+      document.body.appendChild(panel);
+
+      panel.addEventListener('input', onTemporalInput);
+      syncTemporalPanel();
+      return panel;
+    }
+
+    function onTemporalInput(event) {
+      var target = event.target;
+      if (!target || !target.matches || !target.matches('[data-eyeheat-slider]')) return;
+      event.stopPropagation();
+      controller.temporal.seek(Number(target.value) || 0);
+    }
+
+    function scheduleTemporalUI() {
+      var t = state.temporal;
+      if (t.uiRaf || state.destroyed) return;
+      t.uiRaf = requestAnimationFrame(function () {
+        t.uiRaf = 0;
+        syncTemporalPanel();
+      });
+    }
+
+    function syncTemporalPanel() {
+      var panel = document.getElementById(IDS.temporal);
+      var t = state.temporal;
+      if (!panel) return;
+
+      var open = t.visible && !state.uiAllHidden && !state.controlsSuppressed && !state.destroyed;
+      panel.classList.toggle('eyeheat-open', open);
+      if (!open) return;
+
+      var duration = temporalDuration();
+      var playhead = t.active ? Math.min(t.playhead, duration) : duration;
+      var slider = panel.querySelector('[data-eyeheat-slider]');
+      var clock = panel.querySelector('[data-eyeheat-clock]');
+      var durationEl = panel.querySelector('[data-eyeheat-duration]');
+      var play = panel.querySelector('[data-eyeheat-temporal="play"]');
+      var speed = panel.querySelector('[data-eyeheat-temporal="speed"]');
+      var path = panel.querySelector('[data-eyeheat-temporal="path"]');
+
+      if (slider) {
+        slider.max = String(Math.max(1, Math.round(duration)));
+        slider.value = String(Math.max(0, Math.round(playhead)));
+      }
+      if (clock) clock.textContent = formatTime(playhead);
+      if (durationEl) durationEl.textContent = formatTime(duration);
+      if (play) {
+        play.textContent = t.playing ? '❚❚' : '▶';
+        play.setAttribute('aria-label', t.playing ? 'Pausar' : 'Reproducir');
+      }
+      if (speed) speed.textContent = t.speed + '×';
+      if (path) path.setAttribute('aria-pressed', String(!!t.pathVisible));
+    }
+
+    function cancelTemporalRaf() {
+      var t = state.temporal;
+      if (t.raf) {
+        cancelAnimationFrame(t.raf);
+        t.raf = 0;
+      }
+      if (t.uiRaf) {
+        cancelAnimationFrame(t.uiRaf);
+        t.uiRaf = 0;
+      }
+    }
+
+    function temporalClear() {
+      var t = state.temporal;
+      cancelTemporalRaf();
+      t.samples = [];
+      t.fixations = [];
+      t.cluster = null;
+      t.t0 = null;
+      t.playhead = 0;
+      t.appliedIndex = 0;
+      t.playing = false;
+      t.follow = true;
+      lastGaze = null;
+      lastClock = 0;
+      if (state.heat.instance) {
+        state.heat.instance.setData({
+          data: [],
+          max: cfg.heatmap.maxValueMs,
+          min: 0
+        });
+      }
+      renderPath();
+      syncTemporalPanel();
+    }
+
+    function openTemporal() {
+      var t = state.temporal;
+      if (!t.enabled) return controller;
+      t.visible = true;
+      t.active = true;
+      t.playing = false;
+      t.follow = true;
+      if (!t.pathInitialized) {
+        t.pathVisible = !!cfg.temporal.showPath;
+        t.pathInitialized = true;
+      }
+      ensureTemporal();
+      var duration = temporalDuration();
+      t.playhead = duration;
+      heatSeek(duration);
+      renderPath();
+      syncTemporalPanel();
+      syncControls();
+      if (cfg.temporal.autoPlay && duration > 0) playTemporal();
+      return controller;
+    }
+
+    function closeTemporal() {
+      var t = state.temporal;
+      if (!t.enabled) return controller;
+      t.playing = false;
+      cancelTemporalRaf();
+      t.visible = false;
+      t.active = false;
+      t.follow = true;
+      var duration = temporalDuration();
+      t.playhead = duration;
+      heatSeek(duration);
+      renderPath();
+      syncTemporalPanel();
+      syncControls();
+      return controller;
+    }
+
+    function playTemporal() {
+      var t = state.temporal;
+      if (!t.enabled || !t.visible) return controller;
+      var duration = temporalDuration();
+      if (duration <= 0) return controller;
+      if (t.playhead >= duration - 0.5) {
+        t.playhead = 0;
+        heatSeek(0);
+      }
+      t.follow = false;
+      t.playing = true;
+      t.lastFrame = nowMs();
+      cancelTemporalRaf();
+      t.raf = requestAnimationFrame(tickTemporal);
+      renderPath();
+      syncTemporalPanel();
+      return controller;
+    }
+
+    function pauseTemporal() {
+      var t = state.temporal;
+      t.playing = false;
+      cancelTemporalRaf();
+      if (t.playhead >= temporalDuration() - 0.5) t.follow = true;
+      syncTemporalPanel();
+      return controller;
+    }
+
+    function tickTemporal(now) {
+      var t = state.temporal;
+      if (!t.playing || !t.active || state.destroyed) {
+        t.playing = false;
+        t.raf = 0;
+        syncTemporalPanel();
+        return;
+      }
+
+      var dt = Math.max(0, now - t.lastFrame);
+      t.lastFrame = now;
+      var duration = temporalDuration();
+      var next = t.playhead + dt * t.speed;
+      if (next >= duration) next = duration;
+
+      t.playhead = next;
+      heatSeek(next);
+      renderPath();
+      syncTemporalPanel();
+
+      if (next >= duration) {
+        t.raf = 0;
+        t.playing = false;
+        t.follow = true;
+        t.playhead = duration;
+        heatSeek(duration);
+        renderPath();
+        syncTemporalPanel();
+      } else {
+        t.raf = requestAnimationFrame(tickTemporal);
+      }
+    }
+
+    function seekTemporal(ms) {
+      var t = state.temporal;
+      if (!t.enabled) return controller;
+      t.playing = false;
+      cancelTemporalRaf();
+      var duration = temporalDuration();
+      var target = Math.min(Math.max(0, Number(ms) || 0), duration);
+      t.playhead = target;
+      t.follow = target >= duration - 0.5;
+      heatSeek(target);
+      renderPath();
+      syncTemporalPanel();
+      return controller;
+    }
+
+    function toLiveTemporal() {
+      var t = state.temporal;
+      if (!t.enabled) return controller;
+      t.playing = false;
+      cancelTemporalRaf();
+      var duration = temporalDuration();
+      t.playhead = duration;
+      t.follow = true;
+      heatSeek(duration);
+      renderPath();
+      syncTemporalPanel();
+      return controller;
+    }
+
+    function setSpeedTemporal(value) {
+      var speed = Math.max(0.1, Number(value) || 1);
+      state.temporal.speed = speed;
+      syncTemporalPanel();
+      return speed;
+    }
+
+    function cycleSpeedTemporal() {
+      var t = state.temporal;
+      var index = speeds.indexOf(t.speed);
+      t.speed = speeds[(index + 1) % speeds.length];
+      syncTemporalPanel();
+      return t.speed;
+    }
+
+    function showPathTemporal(visible) {
+      var t = state.temporal;
+      t.pathVisible = !!visible;
+      t.pathInitialized = true;
+      renderPath();
+      syncTemporalPanel();
+      return t.pathVisible;
+    }
+
+    function getFixations() {
+      var t = state.temporal;
+      var out = [];
+      for (var i = 0; i < t.fixations.length; i++) {
+        var f = t.fixations[i];
+        out.push({
+          order: i + 1,
+          x: f.x,
+          y: f.y,
+          start: f.start,
+          end: f.end,
+          duration: f.duration
+        });
+      }
+      var current = provisionalFixation();
+      if (current) {
+        out.push({
+          order: out.length + 1,
+          x: current.x,
+          y: current.y,
+          start: current.start,
+          end: current.end,
+          duration: current.duration
+        });
+      }
+      return out;
+    }
+
     // -------------------------------------------------------------------- badge
 
     function ensureBadge() {
@@ -604,12 +1410,19 @@
       dock.setAttribute('role', 'group');
       dock.setAttribute('aria-label', 'Controles de eye tracking');
 
-      [
+      var items = [
         ['camera', 'Cámara', 'Mostrar u ocultar la cámara flotante'],
-        ['heatmap', 'Heatmap', 'Mostrar u ocultar el mapa de calor'],
-        ['clear', 'Limpiar', 'Vaciar los datos del mapa de calor'],
+        ['heatmap', 'Heatmap', 'Mostrar u ocultar el mapa de calor']
+      ];
+      if (cfg.temporal.enabled) {
+        items.push(['temporal', 'Tiempo', 'Línea temporal, reproducción y ruta de la mirada']);
+      }
+      items.push(
+        ['clear', 'Limpiar', 'Vaciar los datos del mapa de calor y de la sesión temporal'],
         ['export', 'PNG', 'Descargar el mapa de calor como imagen']
-      ].forEach(function (item) {
+      );
+
+      items.forEach(function (item) {
         var button = document.createElement('button');
         button.type = 'button';
         button.dataset.eyeheatAction = item[0];
@@ -628,8 +1441,10 @@
       if (!dock) return;
       var cameraButton = dock.querySelector('[data-eyeheat-action="camera"]');
       var heatButton = dock.querySelector('[data-eyeheat-action="heatmap"]');
+      var temporalButton = dock.querySelector('[data-eyeheat-action="temporal"]');
       if (cameraButton) cameraButton.setAttribute('aria-pressed', String(!!state.camera.visible));
       if (heatButton) heatButton.setAttribute('aria-pressed', String(!!state.heat.visible));
+      if (temporalButton) temporalButton.setAttribute('aria-pressed', String(!!state.temporal.visible));
     }
 
     function handleAction(action) {
@@ -637,6 +1452,8 @@
         controller.camera.toggle();
       } else if (action === 'heatmap') {
         controller.heatmap.toggle();
+      } else if (action === 'temporal') {
+        controller.temporal.toggle();
       } else if (action === 'clear') {
         controller.heatmap.clear();
       } else if (action === 'export') {
@@ -644,11 +1461,27 @@
       }
     }
 
+    function handleTemporalAction(action) {
+      if (action === 'play') {
+        if (state.temporal.playing) controller.temporal.pause();
+        else controller.temporal.play();
+      } else if (action === 'speed') {
+        controller.temporal.cycleSpeed();
+      } else if (action === 'path') {
+        controller.temporal.showPath(!state.temporal.pathVisible);
+      } else if (action === 'live') {
+        controller.temporal.toLive();
+      } else if (action === 'close') {
+        controller.temporal.hide();
+      }
+    }
+
     // -------------------------------------------------------------- input capture
 
     function isOurUI(target) {
       if (!target || !target.closest) return false;
-      return !!target.closest('#' + IDS.controls + ', #' + IDS.badge + ', #' + IDS.heatmap);
+      return !!target.closest('#' + IDS.controls + ', #' + IDS.badge + ', ' +
+        '#' + IDS.heatmap + ', #' + IDS.temporal + ', #' + IDS.path);
     }
 
     // Se registra antes de begin() para ejecutarse antes que el listener de
@@ -656,16 +1489,28 @@
     function uiClickCapture(event) {
       var target = event.target;
       if (!target || !target.closest) return;
+
       var dock = document.getElementById(IDS.controls);
-      if (!dock || !dock.contains(target)) return;
+      if (dock && dock.contains(target)) {
+        // Cualquier clic dentro del dock (incluido el padding) queda aislado
+        // del listener de calibración de WebGazer.
+        event.preventDefault();
+        event.stopImmediatePropagation();
 
-      // Cualquier clic dentro del dock (incluido el padding) queda aislado
-      // del listener de calibración de WebGazer.
-      event.preventDefault();
-      event.stopImmediatePropagation();
+        var actionEl = target.closest('[data-eyeheat-action]');
+        if (actionEl) handleAction(actionEl.getAttribute('data-eyeheat-action'));
+        return;
+      }
 
-      var actionEl = target.closest('[data-eyeheat-action]');
-      if (actionEl) handleAction(actionEl.getAttribute('data-eyeheat-action'));
+      var panel = document.getElementById(IDS.temporal);
+      if (panel && panel.contains(target)) {
+        // No se hace preventDefault: el slider y el teclado deben conservar su
+        // comportamiento nativo. Las acciones de los botones se delegan aquí
+        // porque stopImmediatePropagation impide que lleguen al target.
+        event.stopImmediatePropagation();
+        var temporalEl = target.closest('[data-eyeheat-temporal]');
+        if (temporalEl) handleTemporalAction(temporalEl.getAttribute('data-eyeheat-temporal'));
+      }
     }
 
     function countingClickCapture(event) {
@@ -728,12 +1573,22 @@
       resizeRaf = requestAnimationFrame(function () {
         resizeRaf = 0;
         if (state.destroyed) return;
-        if (!state.heat.instance) return;
-        if (!state.heat.visible) {
-          state.heat.dirty = true;
-          return;
+
+        if (state.heat.instance) {
+          if (!state.heat.visible) {
+            state.heat.dirty = true;
+          } else {
+            applyHeat();
+          }
         }
-        applyHeat();
+
+        if (shouldShowPath()) {
+          var svg = document.getElementById(IDS.path);
+          if (svg) {
+            applyPathGeometry(svg, true);
+            renderPath();
+          }
+        }
       });
     }
 
@@ -764,33 +1619,50 @@
         return;
       }
 
-      if (!state.heat.instance) return;
+      if (!state.heat.instance && !cfg.temporal.enabled) return;
       if (!state.heat.visible && cfg.heatmap.pauseWhenHidden) return;
 
       var point;
       if (heatMode() === 'document') {
         var scroll = scrollPos();
         point = { x: data.x + scroll.x, y: data.y + scroll.y };
-        var dims = state.heat.dims || heatSize();
-        point.x = Math.min(Math.max(point.x, 0), Math.max(0, dims.w - 1));
-        point.y = Math.min(Math.max(point.y, 0), Math.max(0, dims.h - 1));
+        var dims = state.heat.dims;
+        if (dims) {
+          point.x = Math.min(Math.max(point.x, 0), Math.max(0, dims.w - 1));
+          point.y = Math.min(Math.max(point.y, 0), Math.max(0, dims.h - 1));
+        }
       } else {
         point = { x: data.x, y: data.y };
       }
 
-      if (lastGaze) {
-        var duration = clock - lastClock;
-        if (duration > 0) {
-          state.heat.instance.addData({
-            x: Math.round(lastGaze.x),
-            y: Math.round(lastGaze.y),
-            value: Math.min(duration, cfg.heatmap.maxValueMs)
-          });
+      var stamp = Number.isFinite(clock) ? clock : nowMs();
+      var duration = lastGaze && Number.isFinite(clock) && Number.isFinite(lastClock)
+        ? clock - lastClock
+        : 0;
+
+      if (lastGaze && duration > 0) {
+        var sample = {
+          x: lastGaze.x,
+          y: lastGaze.y,
+          value: Math.min(duration, cfg.heatmap.maxValueMs)
+        };
+
+        if (cfg.temporal.enabled) {
+          var rec = temporalRecord(sample, stamp);
+          var t = state.temporal;
+          var liveHeat = !!state.heat.instance && (!t.active || t.follow);
+          if (liveHeat && rec) {
+            heatAddSample(rec);
+            t.appliedIndex = t.samples.length;
+            if (t.active) t.playhead = rec.t;
+          }
+        } else {
+          heatAddSample(sample);
         }
       }
 
       lastGaze = point;
-      lastClock = clock;
+      lastClock = stamp;
     }
 
     // ------------------------------------------------------------------ start
@@ -945,6 +1817,15 @@
           return ensureHeatmap()
             .then(function () {
               state.heat.visible = true;
+              // Si el heatmap se creó después de acumular muestras (por ejemplo,
+              // estaba desactivado al arrancar), se reconstruye el estado actual.
+              if (cfg.temporal.enabled) {
+                var cutoff = state.temporal.active && !state.temporal.follow
+                  ? state.temporal.playhead
+                  : temporalDuration();
+                heatRebuild(sampleCountAt(cutoff));
+                state.temporal.appliedIndex = sampleCountAt(cutoff);
+              }
               applyHeat();
               return true;
             })
@@ -970,6 +1851,11 @@
         },
         clear: function () {
           lastGaze = null;
+          lastClock = 0;
+          if (cfg.temporal.enabled) {
+            temporalClear();
+            return;
+          }
           if (!state.heat.instance) return;
           state.heat.instance.setData({
             data: [],
@@ -987,6 +1873,88 @@
           link.click();
           link.remove();
           return url;
+        }
+      },
+
+      temporal: {
+        show: function () {
+          return openTemporal();
+        },
+        hide: function () {
+          return closeTemporal();
+        },
+        toggle: function () {
+          return state.temporal.visible ? closeTemporal() : openTemporal();
+        },
+        isVisible: function () {
+          return !!state.temporal.visible;
+        },
+        isActive: function () {
+          return !!state.temporal.active;
+        },
+        play: function () {
+          return playTemporal();
+        },
+        pause: function () {
+          return pauseTemporal();
+        },
+        togglePlay: function () {
+          return state.temporal.playing ? pauseTemporal() : playTemporal();
+        },
+        isPlaying: function () {
+          return !!state.temporal.playing;
+        },
+        seek: function (ms) {
+          return seekTemporal(ms);
+        },
+        toStart: function () {
+          return seekTemporal(0);
+        },
+        toLive: function () {
+          return toLiveTemporal();
+        },
+        setSpeed: function (value) {
+          return setSpeedTemporal(value);
+        },
+        cycleSpeed: function () {
+          return cycleSpeedTemporal();
+        },
+        getSpeed: function () {
+          return state.temporal.speed;
+        },
+        getDuration: function () {
+          return temporalDuration();
+        },
+        getFixations: getFixations,
+        showPath: function (visible) {
+          return showPathTemporal(visible);
+        },
+        togglePath: function () {
+          return showPathTemporal(!state.temporal.pathVisible);
+        },
+        isPathVisible: function () {
+          return !!state.temporal.pathVisible;
+        },
+        clear: function () {
+          if (cfg.temporal.enabled) temporalClear();
+          return controller;
+        },
+        getState: function () {
+          var t = state.temporal;
+          var provisional = t.cluster &&
+            t.cluster.sw >= Math.max(0, Number(cfg.temporal.fixationMinMs) || 0) ? 1 : 0;
+          return {
+            visible: t.visible,
+            active: t.active,
+            playing: t.playing,
+            follow: t.follow,
+            pathVisible: t.pathVisible,
+            speed: t.speed,
+            duration: temporalDuration(),
+            playhead: t.playhead,
+            samples: t.samples.length,
+            fixations: t.fixations.length + provisional
+          };
         }
       },
 
@@ -1045,9 +2013,12 @@
         applyCamera();
         state.heat.visible = false;
         applyHeat();
+        if (state.temporal.playing) pauseTemporal();
         dismissBadge();
         var dock = document.getElementById(IDS.controls);
         if (dock) dock.style.display = 'none';
+        renderPath();
+        syncTemporalPanel();
         return controller;
       },
 
@@ -1066,6 +2037,8 @@
         }
 
         updateCalibrationBadge();
+        syncTemporalPanel();
+        renderPath();
 
         var shouldShowHeat = prev.heat !== undefined ? !!prev.heat : !!cfg.heatmap.enabled;
         if (shouldShowHeat) {
@@ -1092,6 +2065,8 @@
         state.controlsSuppressed = true;
         var dock = document.getElementById(IDS.controls);
         if (dock) dock.style.display = 'none';
+        syncTemporalPanel();
+        renderPath();
         return controller;
       },
 
@@ -1100,6 +2075,8 @@
         var dock = ensureControls();
         if (dock) dock.style.display = '';
         syncControls();
+        syncTemporalPanel();
+        renderPath();
         return controller;
       },
 
@@ -1109,6 +2086,7 @@
           cameraVisible: state.camera.visible,
           heatmapVisible: state.heat.visible,
           heatmapMode: heatMode(),
+          temporal: controller.temporal.getState(),
           calibration: {
             active: state.cal.active,
             clicks: state.cal.clicks,
@@ -1136,7 +2114,7 @@
           try { wg.end(); } catch (err) { /* noop */ }
         }
 
-        [IDS.heatmap, IDS.badge, IDS.controls, IDS.styles].forEach(function (id) {
+        [IDS.heatmap, IDS.path, IDS.badge, IDS.controls, IDS.temporal, IDS.styles].forEach(function (id) {
           var el = document.getElementById(id);
           if (el) el.remove();
         });
@@ -1156,6 +2134,11 @@
       if (resizeRaf) {
         cancelAnimationFrame(resizeRaf);
         resizeRaf = 0;
+      }
+      cancelTemporalRaf();
+      if (state.temporal.pathRaf) {
+        cancelAnimationFrame(state.temporal.pathRaf);
+        state.temporal.pathRaf = 0;
       }
       document.removeEventListener('click', trainClickCapture, true);
     }
