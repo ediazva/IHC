@@ -110,6 +110,7 @@ La caja de encuadre es el feedback nativo de WebGazer: **verde** si los ojos est
 | Opción | Default | Descripción |
 |---|---|---|
 | `enabled` | `true` | Se crea al arrancar |
+| `mode` | `'document'` | `'document'`: el mapa se queda sobre el contenido y se mueve con el scroll. `'viewport'`: fijo en pantalla |
 | `radius` | `30` | Radio de cada mancha |
 | `maxOpacity` | `0.6` | Opacidad máxima |
 | `minOpacity` | `0` | Opacidad mínima |
@@ -240,21 +241,44 @@ Al volver a mostrar se restauran individualmente `showVideo`, `showFaceOverlay` 
 
 ## Heatmap
 
-- El overlay es `position: fixed` a tamaño de viewport y `pointer-events: none`.
-- Las coordenadas son las de WebGazer: píxeles CSS del viewport (no de la pantalla del sistema operativo).
-- El peso de cada punto es la **duración de la fijación** en ms, limitada por `maxValueMs`.
-- Al hacer scroll, el mapa representa lo mirado en pantalla, no una posición fija del documento.
-- Ocultar el heatmap no destruye los datos; al mostrarlo se hace `configure()` + `repaint()`.
-- `exportPNG()` descarga el canvas del heatmap (fondo transparente) usando `getDataURL()`.
+### Modo documento (por defecto)
 
-Si necesitas un heatmap “pegado al documento” (con scroll), habría que guardar `x + scrollX`, `y + scrollY` y usar un overlay absoluto del tamaño del documento. Esta versión prioriza funcionar igual en cualquier página.
+- El overlay es `position: absolute`, ocupa el tamaño completo del documento y tiene `pointer-events: none`.
+- Cada muestra se guarda con coordenadas de documento: `x + scrollX`, `y + scrollY`.
+- Al hacer scroll, el overlay se mueve con el contenido: si miras una tarjeta y bajas, el calor se queda sobre esa tarjeta.
+- La cámara, el badge y los controles siguen fijos en pantalla; solo se mueve el heatmap.
+- El peso de cada punto es la **duración de la fijación** en ms, limitada por `maxValueMs`.
+- `exportPNG()` exporta el heatmap de **toda la página**.
+
+### Modo viewport
+
+```js
+heatmap: { mode: 'viewport' }
+```
+
+Mantiene el comportamiento anterior: overlay fijo del tamaño de la pantalla y coordenadas de viewport. Útil si solo interesa analizar la posición en pantalla y no el contenido.
+
+### Ambos modos
+
+- El modo se define al crear la instancia; no se puede cambiar en caliente porque las coordenadas ya acumuladas pertenecen a un espacio distinto.
+- Ocultar el heatmap no destruye los datos.
+- Al mostrar o cambiar el tamaño del documento se recalcula la geometría y se hace `configure()` + `repaint()`, conservando lo acumulado.
+- `clear()` vacía los datos y reinicia la conexión entre muestras.
+- Un `ResizeObserver` detecta contenido que crece después de arrancar (imágenes, listas, scroll infinito).
+
+### Límites del modo documento
+
+- Las cabeceras o elementos `position: fixed`/`sticky` no se anclan: el calor se guarda en la posición del documento donde estaba la mirada, no en el elemento fijo.
+- Solo se compensa el scroll de la ventana. El scroll interno de un `div` con `overflow: auto` o de un iframe no se sigue.
+- Páginas extremadamente largas pueden superar los límites de tamaño de canvas del navegador. Para documentos normales no hay problema; para scroll infinito convendría añadir renderizado por tiles.
+- Transformaciones CSS sobre el contenido pueden desalinear las coordenadas.
 
 ---
 
 ## Independencia de la página
 
 - El módulo no requiere IDs, clases ni contenedores del host.
-- Cámara, heatmap, badge y controles son hijos directos de `document.body`.
+- El heatmap se añade a `document.documentElement`; cámara, badge y controles son hijos de `document.body`.
 - El CSS se inyecta y solo afecta a `#webgazerVideoContainer` y `#eyeheat-*`.
 - Las rutas por defecto se resuelven respecto a `eye-heatmap.js`.
 - Cambiar el contenido o el layout de la página no requiere tocar la configuración.
@@ -269,7 +293,8 @@ Si necesitas un heatmap “pegado al documento” (con scroll), habría que guar
 | “WebGazer works only over https” | Sirve con `python3 -m http.server` y abre `localhost` |
 | La caja está roja | Ojos fuera del encuadre; acerca la cara o mejora la luz |
 | El heatmap no aparece | `heatmap.enabled` falso o `heatmap.js` no cargó; revisa `onError` |
-| El heatmap está desplazado | El overlay debe ser fijo y a tamaño de viewport; no lo metas dentro de contenedores con `transform` |
+| El heatmap está desplazado | Comprueba que no haya transformaciones CSS en el contenido; el overlay se ancla al documento, no a contenedores transformados |
+| El heatmap no sigue el scroll interno | El modo documento solo compensa el scroll de la ventana; los contenedores internos y los iframes no se siguen |
 | El badge no avanza | Aún no hay predicción válida o no hay clics en la página |
 | La calibración se mueve | Ventana móvil de 50 clics de WebGazer; usa `resetCalibration()` o `persist: false` |
 

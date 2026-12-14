@@ -58,6 +58,7 @@
 
     heatmap: {
       enabled: true,
+      mode: 'document',       // 'document' (sigue al contenido) | 'viewport' (fijo en pantalla)
       radius: 30,
       maxOpacity: 0.6,
       minOpacity: 0,
@@ -160,6 +161,27 @@
     };
   }
 
+  function scrollPos() {
+    return {
+      x: Number(window.scrollX || window.pageXOffset || 0) || 0,
+      y: Number(window.scrollY || window.pageYOffset || 0) || 0
+    };
+  }
+
+  function documentSize() {
+    var vp = viewport();
+    var doc = document.documentElement;
+    var body = document.body;
+    return {
+      w: Math.max(1, vp.w, doc ? doc.scrollWidth || 0 : 0, body ? body.scrollWidth || 0 : 0),
+      h: Math.max(1, vp.h, doc ? doc.scrollHeight || 0 : 0, body ? body.scrollHeight || 0 : 0)
+    };
+  }
+
+  function rootNode() {
+    return document.documentElement || document.body;
+  }
+
   function isEditable(el) {
     if (!el) return false;
     var tag = (el.tagName || '').toUpperCase();
@@ -201,11 +223,6 @@
     '}',
     '#webgazerGazeDot{display:none!important;}',
     '#' + IDS.heatmap + '{',
-    '  position:fixed!important;',
-    '  left:0!important;',
-    '  top:0!important;',
-    '  width:100vw;',
-    '  height:100vh;',
     '  pointer-events:none!important;',
     '  display:none;',
     '}',
@@ -296,7 +313,8 @@
         visible: false,
         instance: null,
         loading: null,
-        dirty: false
+        dirty: false,
+        dims: null
       },
       cal: {
         active: false,
@@ -313,6 +331,7 @@
     var badgeTimer = 0;
     var resizeRaf = 0;
     var cleanupFns = [];
+    var heatOrigin = { x: 0, y: 0 };
 
     function reportError(err) {
       try {
@@ -391,6 +410,65 @@
 
     // ------------------------------------------------------------------ heatmap
 
+    function heatMode() {
+      return cfg.heatmap.mode === 'viewport' ? 'viewport' : 'document';
+    }
+
+    function heatSize() {
+      return heatMode() === 'viewport' ? viewport() : documentSize();
+    }
+
+    function measureHeatOrigin(el, dims) {
+      // Se hace con el overlay fuera de la vista (visibility:hidden) para no
+      // provocar un parpadeo. Así el origen (0,0) del canvas coincide con el
+      // origen real del documento aunque el host tenga márgenes o un
+      // contenedor posicionado.
+      var prevDisplay = el.style.display;
+      var prevVisibility = el.style.visibility;
+      el.style.setProperty('display', 'block', 'important');
+      el.style.setProperty('visibility', 'hidden', 'important');
+      el.style.setProperty('left', '0px', 'important');
+      el.style.setProperty('top', '0px', 'important');
+      el.style.setProperty('width', dims.w + 'px', 'important');
+      el.style.setProperty('height', dims.h + 'px', 'important');
+
+      var rect = el.getBoundingClientRect();
+      var scroll = scrollPos();
+      heatOrigin = { x: rect.left + scroll.x, y: rect.top + scroll.y };
+
+      el.style.display = prevDisplay;
+      el.style.visibility = prevVisibility;
+    }
+
+    function applyHeatGeometry(el, measure) {
+      var mode = heatMode();
+      var prevDisplay = el.style.display;
+
+      // El overlay no debe contar para el tamaño del documento: si no, al
+      // encoger la página su propia altura antigua impediría detectar el
+      // cambio y dejaría espacio en blanco extra.
+      if (mode === 'document') el.style.display = 'none';
+      var dims = heatSize();
+      if (mode === 'document') el.style.display = prevDisplay;
+
+      if (mode === 'viewport') {
+        heatOrigin = { x: 0, y: 0 };
+        el.style.setProperty('position', 'fixed', 'important');
+        el.style.setProperty('left', '0px', 'important');
+        el.style.setProperty('top', '0px', 'important');
+      } else {
+        el.style.setProperty('position', 'absolute', 'important');
+        if (measure) measureHeatOrigin(el, dims);
+        el.style.setProperty('left', (-heatOrigin.x) + 'px', 'important');
+        el.style.setProperty('top', (-heatOrigin.y) + 'px', 'important');
+      }
+
+      el.style.setProperty('width', dims.w + 'px', 'important');
+      el.style.setProperty('height', dims.h + 'px', 'important');
+      el.style.setProperty('z-index', String(cfg.heatmap.zIndex), 'important');
+      return dims;
+    }
+
     function ensureHeatmap() {
       if (state.heat.instance) return Promise.resolve(state.heat.instance);
       if (state.heat.loading) return state.heat.loading;
@@ -402,17 +480,18 @@
         .then(function () {
           if (!global.h337) throw new Error('eye-heatmap: heatmap.js no está disponible');
 
+          var parent = rootNode();
           var el = document.getElementById(IDS.heatmap);
           if (!el) {
             el = document.createElement('div');
             el.id = IDS.heatmap;
-            document.body.appendChild(el);
+            parent.appendChild(el);
+          } else if (el.parentNode !== parent) {
+            parent.appendChild(el);
           }
-          el.style.zIndex = String(cfg.heatmap.zIndex);
 
-          var dims = viewport();
-          el.style.width = dims.w + 'px';
-          el.style.height = dims.h + 'px';
+          var dims = applyHeatGeometry(el, true);
+          state.heat.dims = dims;
 
           var conf = {
             container: el,
@@ -450,16 +529,19 @@
         return;
       }
 
-      var dims = viewport();
       el.style.display = 'block';
-      el.style.width = dims.w + 'px';
-      el.style.height = dims.h + 'px';
-      el.style.zIndex = String(cfg.heatmap.zIndex);
+      var dims = applyHeatGeometry(el, true);
+      var changed = !state.heat.dims ||
+        state.heat.dims.w !== dims.w ||
+        state.heat.dims.h !== dims.h;
 
-      if (state.heat.instance) {
+      if (state.heat.instance && changed) {
+        // configure() redimensiona el canvas y lo limpia; repaint() vuelve a
+        // pintar desde el store interno para no perder los datos.
         state.heat.instance.configure({ width: dims.w, height: dims.h });
         state.heat.instance.repaint();
       }
+      state.heat.dims = dims;
       lastGaze = null;
       state.heat.dirty = false;
       syncControls();
@@ -655,6 +737,16 @@
       });
     }
 
+    function watchHeatmapSize() {
+      if (typeof ResizeObserver === 'undefined') return;
+      var observer = new ResizeObserver(onResize);
+      if (document.documentElement) observer.observe(document.documentElement);
+      if (document.body) observer.observe(document.body);
+      cleanupFns.push(function () {
+        observer.disconnect();
+      });
+    }
+
     // ---------------------------------------------------------------- gaze loop
 
     function onGaze(data, clock) {
@@ -675,6 +767,17 @@
       if (!state.heat.instance) return;
       if (!state.heat.visible && cfg.heatmap.pauseWhenHidden) return;
 
+      var point;
+      if (heatMode() === 'document') {
+        var scroll = scrollPos();
+        point = { x: data.x + scroll.x, y: data.y + scroll.y };
+        var dims = state.heat.dims || heatSize();
+        point.x = Math.min(Math.max(point.x, 0), Math.max(0, dims.w - 1));
+        point.y = Math.min(Math.max(point.y, 0), Math.max(0, dims.h - 1));
+      } else {
+        point = { x: data.x, y: data.y };
+      }
+
       if (lastGaze) {
         var duration = clock - lastClock;
         if (duration > 0) {
@@ -686,7 +789,7 @@
         }
       }
 
-      lastGaze = { x: data.x, y: data.y };
+      lastGaze = point;
       lastClock = clock;
     }
 
@@ -771,6 +874,7 @@
         cleanupFns.push(function () {
           window.removeEventListener('resize', onResize);
         });
+        watchHeatmapSize();
 
         updateCalibrationBadge();
         safeCall(cfg.onReady, [controller]);
@@ -865,6 +969,7 @@
           return !!state.heat.visible;
         },
         clear: function () {
+          lastGaze = null;
           if (!state.heat.instance) return;
           state.heat.instance.setData({
             data: [],
@@ -1003,6 +1108,7 @@
           ready: state.ready,
           cameraVisible: state.camera.visible,
           heatmapVisible: state.heat.visible,
+          heatmapMode: heatMode(),
           calibration: {
             active: state.cal.active,
             clicks: state.cal.clicks,

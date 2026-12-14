@@ -257,9 +257,13 @@ eh.resetCalibration();</div>
       <h2>Más contenido para hacer scroll</h2>
       <div class="prose">
         <p>
-          El heatmap está en coordenadas de viewport y el overlay es fijo. Al hacer scroll, el mapa
-          sigue representando lo que estabas mirando en pantalla en cada momento; no se “pega” al
-          documento. Es el comportamiento correcto para analizar atención durante la navegación.
+          El heatmap está en coordenadas de documento. Si te quedas mirando una tarjeta y haces
+          scroll, el calor se queda sobre esa tarjeta: el overlay es absoluto y viaja con el
+          contenido. La cámara y el badge siguen fijos en pantalla.
+        </p>
+        <p>
+          También puedes probar el modo clásico con <code>heatmap: { mode: 'viewport' }</code>:
+          en ese caso el mapa se queda fijo en la pantalla y no acompaña al scroll.
         </p>
         <p>
           Prueba a ocultar la cámara con el botón <strong>Cámara</strong> del dock inferior izquierdo:
@@ -311,6 +315,7 @@ eh.resetCalibration();</div>
 
         heatmap: {
           enabled: true,
+          mode: 'document',
           radius: 30,
           maxOpacity: 0.6,
           blur: 0.85,
