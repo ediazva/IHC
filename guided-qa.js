@@ -60,12 +60,12 @@
     ['user','Me asignaron realizar las pruebas de un sistema de gestión de usuarios. Soy nuevo en el proyecto y no sé por dónde empezar.'],
     ['assistant','¿Tienes una lista de requisitos o alguna historia de usuario para empezar a identificar qué debemos probar?'],
     ['user',`Sí, tengo estos requisitos.<ul>${requirements.map(r=>`<li><b>${r[0]}.</b> ${r[1]}</li>`).join('')}</ul>`],
-    ['assistant',`Así interpreto los requisitos que compartiste.${table(['ID','Comportamiento esperado','Información pendiente','Acción'],requirements.map(r=>[r[0],r[2],r[3],edit(r[0])]))}<p>Puedes corregir cualquier interpretación con <b>✎ Editar</b>.</p><p>¿Diseñamos las pruebas con los requisitos definidos mientras dejamos registradas las dudas?</p>${why('Por qué podemos avanzar parcialmente','R1, R5 y R6 permiten proponer escenarios. R2, R4, R7 y R8 necesitan aclaraciones; tenerlos en la lista no significa que estén cubiertos. R3 requiere precisar sus límites.')}`],
+    ['assistant',`Así interpreto los requisitos que compartiste.${table(['ID','Comportamiento esperado','Información pendiente','Acción'],requirements.map(r=>[r[0],r[2],r[3],edit(r[0])]))}<p>Si algo no refleja lo que necesitas, dime con tus propias palabras qué requisito quieres aclarar o corregir. También puedes usar <b>✎ Editar</b>; mantendremos las dudas pendientes.</p>${why('Por qué podemos avanzar parcialmente','R1, R5 y R6 permiten proponer escenarios. R2, R4, R7 y R8 necesitan aclaraciones; tenerlos en la lista no significa que estén cubiertos. R3 requiere precisar sus límites.')}<p>¿Continuamos con el diseño de pruebas para los requisitos claros o prefieres aclarar alguno antes?</p>`],
     ['user','El requisito R3 está incompleto. La cuenta se bloquea después de 5 intentos fallidos consecutivos durante 15 minutos.'],
     ['assistant',`Actualicé R3 con estas condiciones.${table(['Condición','Comportamiento esperado'],[
       ['4 intentos fallidos','La cuenta permanece habilitada.'],['5 intentos fallidos consecutivos','La cuenta se bloquea.'],
       ['Durante los 15 minutos','Se impide el acceso.'],['Al finalizar los 15 minutos','La cuenta vuelve a estar habilitada.']
-    ])}<p><b>Duda pendiente:</b> ¿Un inicio de sesión exitoso reinicia el contador de intentos?</p><p>¿Diseñamos las pruebas incluyendo los límites de R3?</p>`],
+    ])}<p><b>Duda pendiente:</b> falta confirmar si un inicio de sesión exitoso reinicia el contador. El caso de reinicio no se dará por definido hasta conocer esa regla.</p><p>¿Diseñamos las pruebas con los límites confirmados de R3 o prefieres completar primero la regla de reinicio?</p>`],
     ['user','Sí, el inicio de sesión exitoso reinicia el contador. Diseñemos las pruebas.'],
     ['assistant',`Incluí escenarios positivos, negativos y de límite.${table(['Caso','Requisito','Escenario','Tipo','Resultado esperado','Acción'],cases.map(c=>[c[0],c[1],c[2],chip(c[4],c[4]==='Positivo'?'success':c[4]==='Negativo'?'danger':'pending'),c[3],edit(c[0])]))}${why('¿Por qué probar 7, 8 y 9 caracteres?','Permite comprobar el límite establecido en R6 y detectar errores justo antes o después de ese valor. Esta técnica se llama análisis de valores límite.')}<p><b>Cobertura de requisitos</b></p><ul><li>Con casos definidos: R1, R3, R5 y R6.</li><li>Con información pendiente: R2, R4, R7 y R8.</li></ul><p>Para ejecutar las pruebas necesitamos un entorno y datos de prueba.</p><p>¿Tienes acceso al entorno de pruebas para preparar la ejecución?</p>`],
     ['user','Sí, tengo acceso al entorno de desarrollo y una cuenta de administrador.'],
@@ -90,11 +90,11 @@
     ])}<h3>CP09 · Contraseña inferior al mínimo permitido</h3>${table(['','Detalle'],[
       ['Requisito','R6'],['Esperado','Rechazar contraseñas de 7 caracteres.'],['Obtenido','Contraseña aceptada.'],
       ['Diferencia','Se permitió un carácter menos del mínimo.'],['Posibles causas','Validación de longitud incorrecta o ausente.']
-    ])}<p>Las causas todavía son hipótesis. Para documentar los defectos necesitamos comprobar si se pueden reproducir.</p><p>¿Repetimos ambos casos registrando las evidencias?</p>${why('Por qué repetir antes de reportar','Repetir con datos controlados ayuda a descartar intentos anteriores. No confirma por sí solo la causa técnica del fallo.')}`],
+    ])}<p>Las causas todavía son hipótesis. Para documentar los defectos necesitamos comprobar si se pueden reproducir.</p>${why('Por qué repetir antes de reportar','Repetir con datos controlados ayuda a descartar intentos anteriores. No confirma por sí solo la causa técnica del fallo.')}<p>¿Repetimos ambos casos con evidencias para continuar con el análisis y preparar los reportes?</p>`],
     ['user',`Repetí CP03 con una cuenta nueva y volvió a bloquearse al cuarto intento. En CP09 también pude registrar una contraseña de 7 caracteres.<p>${file('bloqueo_cuarto_intento.png')}${file('registro_password.png')}</p>`],
     ['assistant',`Según tu reporte, ambos fallos se reprodujeron. En CP03, una cuenta nueva reduce la posibilidad de intentos anteriores. Preparé estos borradores; la causa técnica sigue pendiente de revisión.${defects.map(report).join('')}<p>La severidad propuesta se basa en el impacto descrito y queda sujeta a los criterios de tu equipo.</p><p>¿Preparamos ambos reportes para tu herramienta de seguimiento?</p>`],
     ['user','Sí, utilizamos Jira.'],
-    ['assistant',`Los reportes están preparados para Jira, pero todavía no se han registrado.${table(['Defecto','Severidad sugerida','Evidencia','Estado'],defects.map(d=>[d.id,chip(d.severity,d.severity==='Alta'?'danger':'pending'),`Referencia: ${file(d.evidence)}`,chip('Listo para revisión','info')]))}<div class="gq-inline-actions"><button type="button" data-gq-jira>Conectar Jira</button><button type="button" data-gq-export>Exportar reportes</button></div><p>Quedan pendientes las siguientes verificaciones.</p>${pendingTable()}<p>No hay conexión con Jira en esta interfaz. Puedes exportar los borradores y registrarlos en tu herramienta, vinculando los casos y las evidencias reales.</p>`]
+    ['assistant',`Los reportes están preparados para Jira, pero todavía no se han registrado.${table(['Defecto','Severidad sugerida','Evidencia','Estado'],defects.map(d=>[d.id,chip(d.severity,d.severity==='Alta'?'danger':'pending'),`Referencia: ${file(d.evidence)}`,chip('Listo para revisión','info')]))}<div class="gq-inline-actions"><button type="button" data-gq-jira>Conectar Jira</button><button type="button" data-gq-export>Exportar reportes</button></div><p>Quedan pendientes las siguientes verificaciones.</p>${pendingTable()}<p>No hay conexión con Jira en esta interfaz. Puedes exportar los borradores y registrarlos en tu herramienta, vinculando los casos y las evidencias reales. La verificación de las soluciones esperará a que exista una versión corregida.</p><p>¿Revisamos los reportes para dejarlos listos para su registro manual o prefieres corregir algún dato antes?</p>`]
   ];
   const storageKey='qa-guided-user-management-v2';
   let saved={};
@@ -142,7 +142,7 @@
     $('.main').classList.add('guided-active');
     $('#page-title').textContent='Gestión de usuarios · Pruebas y seguimiento';
     $('#inference').hidden=true;
-    $('#content').innerHTML=`<section class="gq-chat"><header class="chat-heading"><div><h1>Pruebas del sistema de gestión de usuarios</h1><p>Requisitos, casos y seguimiento en una misma conversación</p></div></header><section aria-label="Conversación">${conversation.map(m=>message(...m)).join('')}${entries.map(e=>message('user',esc(e.text))+message('assistant',esc(e.reply))).join('')}</section><p id="gq-status" class="gq-status" role="status"></p></section>`;
+    $('#content').innerHTML=`<section class="gq-chat"><header class="chat-heading"><div><h1>Pruebas del sistema de gestión de usuarios</h1><p>Requisitos, casos y seguimiento en una misma conversación</p></div></header><section aria-label="Conversación">${conversation.map(m=>message(...m)).join('')}${entries.map(e=>message('user',esc(e.text))+message('assistant',esc(e.reply)+(e.question?`<p>${esc(e.question)}</p>`:''))).join('')}</section><p id="gq-status" class="gq-status" role="status"></p></section>`;
     $('#composer-area').hidden=false;$('#context').hidden=false;$('#message').disabled=false;
     $('#message').placeholder='Escribe una duda o usa “Ayúdame a pedirlo”…';$('#message').value='';
     $('#attach').hidden=true;$('.send').disabled=true;
@@ -151,17 +151,35 @@
   }
   function send(text){
     text=String(text||'').trim();if(!text)return;
-    let reply='Tu comentario queda guardado. Puedes revisar el resumen y las verificaciones pendientes. Este recorrido utiliza respuestas locales; para corregir un dato, pulsa Editar en su elemento.';
+    let reply='Tu comentario queda guardado, sin cambiar los requisitos ni dar tareas por completadas. Puedes decirme qué dato necesitas aclarar; mantendremos pendientes las comprobaciones que aún faltan.';
+    let question='¿Revisamos los reportes para continuar con su registro manual o prefieres corregir algún dato antes?';
     if(editing){
       const item=items.find(i=>i.id===editing);
-      if(item){item.text=text;reply=`Actualicé ${item.id} en el resumen con tu solicitud. El historial conserva la versión anterior. ${item.group==='Requisitos'?'Sus casos relacionados requieren una nueva revisión antes de ejecutarlos.':'Revisa el contenido antes de darlo por aprobado.'}`;}
+      if(item){
+        item.text=text;
+        reply=`Guardé tu propuesta para ${item.id} en el resumen; no la doy por validada. El historial conserva la versión anterior.`;
+        question=item.group==='Requisitos'
+          ?'¿Revisamos los casos afectados por este requisito antes de volver a ejecutarlos?'
+          :item.group==='Casos'
+            ?'¿Revisamos los pasos y el resultado esperado del caso antes de preparar su ejecución?'
+            :item.group==='Resultados'
+              ?'¿Comparamos este resultado con lo esperado para continuar con el análisis de fallos?'
+              :'¿Revisamos el reporte actualizado para dejarlo listo para su registro manual?';
+      }
       editing=null;
     }else if(/jira/i.test(text)) reply='No hay conexión con Jira. Los borradores pueden exportarse para registrarlos manualmente; no se ha creado ningún ticket.';
     else if(/automat|manual/i.test(text)) reply='Los casos repetitivos son candidatos si el entorno es estable y se pueden restablecer las cuentas. La severidad y el impacto requieren revisión humana. Registra tu decisión en Verificación.';
     else if(/bug|defecto|fall|error/i.test(text)) reply='CP03 y CP09 presentan diferencias reproducidas según el relato. Las causas siguen siendo hipótesis. Revisa pasos, entorno y evidencias antes de registrar DEF-01 y DEF-02.';
     else if(/caso|pasos|prueba/i.test(text)) reply='Para CP03 necesitas una cuenta habilitada sin intentos anteriores. Usa pasos reproducibles y compara el estado tras 4 y 5 fallos. CP07 sigue pendiente y R2, R4, R7 y R8 necesitan aclaraciones.';
-    else if(/requisito|document|hola|empezar/i.test(text)) reply='El recorrido contiene ocho requisitos. R1, R3, R5 y R6 tienen casos; los restantes tienen dudas pendientes. Puedes consultar la interpretación y preparar una corrección con Editar.';
-    entries.push({text,reply});save();mount();$('#message').focus();$('#viewport').scrollTop=$('#viewport').scrollHeight;
+    else if(/contradic|contradice|incompatible/i.test(text)){
+      reply='Hay una posible contradicción que debemos registrar. No elegiré una versión como correcta sin confirmación; los casos afectados deben quedar pendientes.';
+      question='¿Puedes indicar las dos reglas que se contradicen para determinar con qué alcance podemos continuar el diseño?';
+    }
+    else if(/requisito|document|hola|empezar/i.test(text)){
+      reply='R1, R3, R5 y R6 tienen casos en este recorrido. R2, R4, R7 y R8 siguen pendientes de aclaración. Dime con tus propias palabras si necesitas corregir una interpretación; no supondremos información que no has confirmado.';
+      question='¿Retomamos el diseño de los casos con requisitos claros o prefieres aclarar alguno antes?';
+    }
+    entries.push({text,reply,question});save();mount();$('#message').focus();$('#viewport').scrollTop=$('#viewport').scrollHeight;
   }
   function exportReports(){
     const text=defects.map(d=>`${d.id} · ${d.title}\nRequisito: ${d.requirement}\nCaso: ${d.test}\nEntorno: Desarrollo\nSeveridad sugerida: ${d.severity}\nEstado: Borrador\n\nPasos:\n${d.steps.map((s,i)=>`${i+1}. ${s}`).join('\n')}\nEsperado: ${d.expected}\nObtenido: ${d.obtained}\nImpacto: ${d.impact}\nEvidencia referenciada (archivo no incluido): ${d.evidence}\nResumen editable actual: ${items.find(i=>i.id===d.id)?.text||'Eliminado del resumen'}\n`).join('\n---\n\n');
