@@ -356,6 +356,17 @@ function add(role,text,type='text',data={}) { chat.messages.push({id:uid(),role,
 function assistant(text,type='text',data={}) { add('assistant',text,type,data); }
 function ensureChat() { if (!chat) newChat(route.startsWith('project/')?route.split('/')[1]:null); }
 function completed(activity) { const list=project()?.progress || chat.progress; if (!list.includes(activity)) list.push(activity); save(); }
+const DEMO_AUTOMATION = [
+  ['TC-01 · Registro válido','Automatizar','Repetible, frecuente y con resultado verificable. Usar datos únicos y limpiar las cuentas creadas.'],
+  ['TC-02 · Límite de 7 caracteres','Automatizar','Regla estable; buen candidato para regresión en cada cambio.'],
+  ['TC-03 · Sin número','Automatizar','Validación determinista, de bajo coste de mantenimiento.'],
+  ['Claridad de los mensajes','Mantener manual','Requiere criterio humano sobre comprensión y experiencia de uso.']
+];
+const DEMO_RESULTS = [
+  ['TC-01 · Registro válido','Passed','Cuenta creada según el resultado de ejemplo.'],
+  ['TC-02 · Contraseña de 7 caracteres','Failed','Esperado: aviso de mínimo 8 caracteres. Obtenido: página en blanco.'],
+  ['TC-03 · Sin número','Blocked','Entorno de pruebas no disponible. No confirma un defecto.']
+];
 function renderMessage(m) {
   if (m.role==='user') return `<article class="message user"><div class="user-bubble">${escapeHTML(m.text)}</div></article>`;
   let html = m.type==='guidance' ? renderGuidance(m) : `<p class="text-content">${escapeHTML(m.text)}</p>`;
@@ -363,9 +374,9 @@ function renderMessage(m) {
   if (m.type==='analyze') html += `<div class="callout">Fuente: HU-registro.md · Datos de demostración. No se consultó Jira.</div>${table(['Tipo','Hallazgo','Estado'],[['Regla','Registro mediante correo y contraseña',badge('Documentado','blue')],['Restricción','Mínimo 8 caracteres, una mayúscula y un número',badge('Documentado','blue')],['Ambigüedad','No se define el comportamiento con un correo ya registrado',badge('Falta información','amber')],['Ambigüedad','No se especifica una longitud máxima',badge('Falta información','amber')]])}<div class="callout warning">No asumiré reglas que no estén documentadas. Los escenarios de correo duplicado y longitud máxima quedarán pendientes de validación.</div><p>¿Quieres revisar los escenarios con las reglas que sí conocemos?</p>${actions([['Ver escenarios','scenarios',true],['Aclarar una regla','clarify']])}`;
   if (m.type==='scenarios') html += table(['Escenario','Técnica / tipo','Prioridad sugerida'],[['Registro con credenciales válidas','Positivo',badge('Alta','red')],['Contraseña de 7 caracteres','Valor límite inferior',badge('Media','amber')],['Contraseña de 8 caracteres','Valor límite válido',badge('Alta','red')],['Contraseña sin número','Partición inválida',badge('Media','amber')],['Correo ya registrado','Negativo · Regla pendiente',badge('Por confirmar','gray')]]) + `<p>Las prioridades son propuestas según riesgo. Puedes corregirlas en la conversación.</p>`+actions([['Generar casos de prueba','generate',true],['Revisar prioridades','priorities']]);
   if (m.type==='cases') html += renderCases(m);
-  if (m.type==='automation') html += table(['Caso','Recomendación','Por qué'],[['TC-01 · Registro válido',badge('Automatizar','blue'),'Repetible, frecuente y con resultado verificable. Usar datos únicos y limpiar las cuentas creadas.'],['TC-02 · Límite de 7 caracteres',badge('Automatizar','blue'),'Regla estable; buen candidato para regresión en cada cambio.'],['TC-03 · Sin número',badge('Automatizar','blue'),'Validación determinista, de bajo coste de mantenimiento.'],['Claridad de los mensajes',badge('Mantener manual','gray'),'Requiere criterio humano sobre comprensión y experiencia de uso.']])+`<div class="callout">Antes de implementarlas, confirma el framework, la estabilidad del entorno y la gestión de datos. No todo merece automatizarse.</div>`+actions([['Ver propuesta en Playwright','code'],['Evaluar resultados','results',true]]);
+  if (m.type==='automation') html += table(['Caso','Recomendación','Por qué'],DEMO_AUTOMATION.map(([name,recommendation,reason])=>[name,badge(recommendation,recommendation==='Automatizar'?'blue':'gray'),reason]))+`<div class="callout">Antes de implementarlas, confirma el framework, la estabilidad del entorno y la gestión de datos. No todo merece automatizarse.</div>`+actions([['Ver propuesta en Playwright','code'],['Evaluar resultados','results',true]]);
   if (m.type==='code') html += `<div class="callout warning">Ejemplo de demostración, no ejecutado. Ajusta URL, selectores y mensajes al producto real.</div><pre><code>${escapeHTML("import { test, expect } from '@playwright/test';\n\ntest('rechaza una contraseña de 7 caracteres', async ({ page }) => {\n  await page.goto('/registro');\n  await page.getByLabel('Correo').fill('qa@example.com');\n  await page.getByLabel('Contraseña', { exact: true }).fill('Abcdef1');\n  await page.getByRole('button', { name: 'Crear cuenta' }).click();\n  await expect(page.getByRole('alert')).toContainText('8 caracteres');\n});")}</code></pre>`;
-  if (m.type==='results') html += `<div class="callout">Ejecución de ejemplo · Estos estados no provienen de un Test Manager real.</div>${table(['Caso','Estado','Evidencia'],[['TC-01 · Registro válido',badge('✓ Passed','blue'),'Cuenta creada según el resultado de ejemplo.'],['TC-02 · Contraseña de 7 caracteres',badge('× Failed','red'),'Esperado: aviso de mínimo 8 caracteres. Obtenido: página en blanco.'],['TC-03 · Sin número',badge('− Blocked','gray'),'Entorno de pruebas no disponible. No confirma un defecto.']])}<p>1 de 3 pruebas aprobada, 1 fallida y 1 bloqueada. ¿El fallo de TC-02 se reproduce cada vez?</p>${actions([['Sí, siempre','repro'],['A veces','intermittent'],['Solo lo probé una vez','once']])}`;
+  if (m.type==='results') html += `<div class="callout">Ejecución de ejemplo · Estos estados no provienen de un Test Manager real.</div>${table(['Caso','Estado','Evidencia'],DEMO_RESULTS.map(([name,status,evidence])=>[name,badge((status==='Passed'?'✓ ':status==='Failed'?'× ':'− ')+status,status==='Passed'?'blue':status==='Failed'?'red':'gray'),evidence]))}<p>1 de 3 pruebas aprobada, 1 fallida y 1 bloqueada. ¿El fallo de TC-02 se reproduce cada vez?</p>${actions([['Sí, siempre','repro'],['A veces','intermittent'],['Solo lo probé una vez','once']])}`;
   if (m.type==='defect') html += renderDefect(m) + actions([['Generar resumen de resultados','summary']]);
   if (m.type==='example-choice') html += actions([['Recorrer ejemplo de registro','demo',true],['Adjuntar documentación propia','attach']]);
   if (m.type==='summary') html += `<h3>Avance de la demostración</h3><ul><li>Requisitos: reglas de contraseña identificadas; correo duplicado y longitud máxima pendientes.</li><li>Casos: ${chat.cases.filter(c=>c.approved).length} de ${chat.cases.length} aprobados por ti.</li><li>Ejecución de ejemplo: 1 Passed, 1 Failed, 1 Blocked.</li><li>Defecto: borrador local, no creado en Jira.</li></ul><p>Siguiente paso: validar reglas con el equipo, desbloquear el entorno y repetir la regresión tras corregir el fallo.</p>`;
@@ -408,6 +419,17 @@ function renderChat() {
   $('#context').hidden=!project(); $('#context').innerHTML=project()?`<a href="#project/${project().id}">${escapeHTML(project().name)}</a> ${project().documents.length} fuente(s) de contexto`:'';
   requestAnimationFrame(()=>{ $('#viewport').scrollTop=$('#viewport').scrollHeight; });
   renderInference();
+  showTestCases(chat.messages.some(m=>m.type==='cases') ? chat.cases : [], route);
+  window.QATestPanel.setResults(['Caso','Estado','Evidencia / comparación'],
+    chat.messages.some(m=>m.type==='results') ? DEMO_RESULTS : [], route,
+    'Resultados de demostración, no una ejecución real. Compara lo esperado con lo obtenido antes de confirmar un defecto.');
+  window.QATestPanel.setAutomation(['Caso','Recomendación','Por qué'],
+    chat.messages.some(m=>m.type==='automation') ? DEMO_AUTOMATION : [], route,
+    'Recomendaciones de demostración, no pruebas ejecutadas. Confirma entorno, datos y mantenimiento antes de automatizar.');
+}
+function showTestCases(cases, contextKey) {
+  window.QATestPanel.setCases(['ID','Objetivo','Datos','Resultado esperado','Estado'],
+    (cases||[]).map(c=>[c.id,c.name,c.data,c.expected,c.status || (c.approved?'Aprobado':'Por revisar')]), contextKey);
 }
 function renderProject(p) {
   const cases=p.cases || [];
@@ -440,6 +462,12 @@ const FINAL_CASES = [
   ['TC-04','Sin número','Contraseña sin número','Se rechaza la contraseña','Bloqueado','gray'],
   ['TC-05','Correo ya registrado','Correo existente','Se muestra un mensaje de correo duplicado','Pendiente','amber']
 ];
+function showExampleResults() {
+  window.QATestPanel.setResults(['Caso','Estado'],[
+    ['TC-01 · Registro válido','Aprobado'],['TC-02 · Contraseña corta','Fallido'],
+    ['TC-03 · Sin mayúscula','Aprobado'],['TC-04 · Sin número','Bloqueado']
+  ],route,'Resultados precargados del ejemplo. La corrección del caso fallido todavía debe verificarse.');
+}
 function exampleCases() {
   return `<section class="example-cases" aria-labelledby="example-cases-title">
     <div class="example-cases-head"><div><h2 id="example-cases-title">Casos de prueba <span class="case-count">${FINAL_CASES.length}</span></h2><p>Revisa los casos antes de ejecutarlos.</p></div><span class="case-summary">2 aprobados · 2 pendientes · 1 bloqueado</span></div>
@@ -485,6 +513,12 @@ function renderFinalExample() {
   $('#context').innerHTML = exampleWorkspace();
   $('#context').hidden = false;
   $('#viewport').scrollTop = 0;
+  showTestCases(FINAL_CASES.map(([id,name,data,expected,status])=>({id,name,data,expected,status})),route);
+  showExampleResults();
+  window.QATestPanel.setAutomation(['Ámbito','Recomendación','Motivo'],[
+    ['Casos repetitivos','Candidatos a automatización','Resultados verificables.'],
+    ['Claridad de los mensajes','Mantener manual','Requiere valoración humana.']
+  ],route,'Recomendaciones del ejemplo, no automatizaciones ejecutadas.');
 }
 const WORKFLOW_EXAMPLE = [
   ['user','Quiero probar una aplicación.'],
@@ -523,6 +557,8 @@ function renderWorkflowExample() {
   $('#message').value='';
   updateComposer();
   $('#viewport').scrollTop=0;
+  showTestCases(FINAL_CASES.map(([id,name,data,expected,status])=>({id,name,data,expected,status})),route);
+  showExampleResults();
 }
 const SHOP_EASY_SCENARIOS=[
   ['ES-01','Registro exitoso con datos válidos','Positivo','Por revisar'],
@@ -586,6 +622,7 @@ function render() {
   $('#composer-area').classList.remove('composer-welcome');
   composerWrap?.classList.remove('welcome-composer');
   route=decodeURIComponent(location.hash.slice(1)) || 'home'; closeMenu();
+  window.QATestPanel.reset(route);
   document.querySelector('.main').classList.toggle('guided-active',route==='shopeasy');
   chat=route.startsWith('chat/')?state.chats.find(c=>c.id===route.split('/')[1]):null;
   $('#composer-area').hidden=route==='home'||route==='example'||route==='workflow-example';
@@ -648,6 +685,18 @@ function renderWelcomeAIState(current) {
   if (input) input.disabled=!!current.loading;
   if (send) send.disabled=!!current.loading || !input?.value.trim();
   renderWelcomeSummary(current);
+  showTestCases((current.testCases||[]).map((item,i)=>({
+    id:item.id||'TC-'+String(i+1).padStart(2,'0'),name:item.title||item.name||item.text||'Caso de prueba',data:item.data,expected:item.expected,status:item.status||'Por revisar'
+  })),route);
+  window.QATestPanel.setResults(['Caso','Esperado','Obtenido / reporte','Estado'],
+    (current.executions||[]).map((item,i)=>typeof item==='string'
+      ? [`E-${i+1}`,'No especificado',item,'Sin verificar']
+      : [item.id||`E-${i+1}`,item.expected||'No especificado',item.obtained||item.result||item.text||'No especificado',item.status||'Sin verificar']),route,
+    'Resultados registrados en la conversación. Revisa su evidencia; este asistente no ejecuta las pruebas.');
+  window.QATestPanel.setAutomation(['Referencia','Propuesta','Motivo','Estado'],
+    (current.automationCandidates||[]).map((item,i)=>typeof item==='string'
+      ? [`AUTO-${i+1}`,item,'No especificado','Propuesta sin ejecutar']
+      : [item.id||`AUTO-${i+1}`,item.title||item.name||item.text||item.description||JSON.stringify(item),item.reason||'No especificado',item.status||'Propuesta sin ejecutar']),route);
 }
 function renderWelcomeArtifacts(current) {
   const blocks=[];
