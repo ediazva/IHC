@@ -344,7 +344,7 @@ function closeMenu() { $('#sidebar').classList.remove('open'); $('#scrim').hidde
 function sidebar() {
   $('#project-count').textContent = state.projects.length;
   $('#project-list').innerHTML = state.projects.map(p=>`<a class="nav-item ${route===`project/${p.id}` || chat?.projectId===p.id?'active':''}" href="#project/${p.id}"><i class="project-icon" aria-hidden="true"></i><span>${escapeHTML(p.name)}</span><span class="project-arrow" aria-hidden="true">›</span></a>`).join('');
-  const preset=`<a class="nav-item ${route==='shopeasy'?'active':''}" href="#shopeasy" title="Registro de usuarios · ShopEasy">◷ &nbsp;Registro de usuarios · ShopEasy</a>`;
+  const preset=`<a class="nav-item ${route==='shopeasy'?'active':''}" href="#shopeasy" title="Gestión de usuarios · Pruebas y seguimiento">◷ &nbsp;Gestión de usuarios · Pruebas y seguimiento</a>`;
   $('#history').innerHTML=preset+(state.chats.length ? state.chats.slice().reverse().map(c=>`<a class="nav-item ${chat?.id===c.id?'active':''}" href="#chat/${c.id}" title="${escapeHTML(c.title)}">◷ &nbsp;${escapeHTML(c.title)}</a>`).join('') : '');
 }
 function welcome() { return `<section class="welcome welcome-minimal"><div class="welcome-kicker"><span class="welcome-kicker-dot" aria-hidden="true"></span> Asistente de QA</div><h1>¿Qué necesitas <span>probar?</span></h1><p class="intro">Escribe una historia de usuario, un requisito o un fallo.</p></section>`; }
@@ -580,13 +580,19 @@ function submitShopEasy(text) {
 }
 function render() {
   saveComposer();
+  // Return the single composer to its footer before replacing the welcome.
+  const composerWrap=document.querySelector('.composer-wrap');
+  if(composerWrap) $('#composer-area').appendChild(composerWrap);
+  $('#composer-area').classList.remove('composer-welcome');
+  composerWrap?.classList.remove('welcome-composer');
   route=decodeURIComponent(location.hash.slice(1)) || 'home'; closeMenu();
+  document.querySelector('.main').classList.toggle('guided-active',route==='shopeasy');
   chat=route.startsWith('chat/')?state.chats.find(c=>c.id===route.split('/')[1]):null;
   $('#composer-area').hidden=route==='home'||route==='example'||route==='workflow-example';
   $('#context').hidden=true;
   if(route==='example'){ renderFinalExample(); sidebar(); return; }
   if(route==='workflow-example'){ renderWorkflowExample(); sidebar(); return; }
-  if(route==='shopeasy'){ $('#composer-area').hidden=false; renderShopEasy(); sidebar(); return; }
+  if(route==='shopeasy'){ $('#composer-area').hidden=false; GuidedQA.mount(); composerRoute=route; sidebar(); return; }
   if(route==='home'){ $('#content').innerHTML=welcome(); $('#page-title').textContent='Nueva conversación'; renderWelcomeComposer(); }
   else if(route.startsWith('project/')){ const p=state.projects.find(p=>p.id===route.split('/')[1]); if(!p){location.hash='home';return;} $('#content').innerHTML=renderProject(p); $('#page-title').textContent=p.name; $('#context').hidden=false; $('#context').innerHTML=`Proyecto: ${escapeHTML(p.name)} · ${p.documents.length} fuente(s)`; }
   else if(chat)renderChat();
@@ -655,6 +661,13 @@ function renderWelcomeArtifacts(current) {
   return blocks.join('');
 }
 async function sendWelcomeAI(text) {
+  if(globalThis.GuidedQA) {
+    if(!String(text||'').trim()) return;
+    GuidedQA.queue(text);
+    $('#message').value='';
+    location.hash='shopeasy';
+    return;
+  }
   const welcome=$('#content')?.querySelector('.welcome-minimal');
   if (!welcome) return;
   let host=welcome.querySelector('.welcome-ai-conversation');
