@@ -122,6 +122,7 @@
   const status=text=>{$('#gq-status').textContent=text;};
   function save(){try {localStorage.setItem(storageKey,JSON.stringify({entries,items,decision:saved.decision,automationVisible:saved.automationVisible}));}catch {status('No se pudieron guardar los cambios en este navegador.');}}
   function draft(text){
+    window.QATestPanel.close();
     $('#message').value=text;
     $('#message').dispatchEvent(new Event('input'));
     $('#message').focus();
@@ -129,6 +130,10 @@
     panel='';workspace();
   }
   function updateSidePanels(){
+    const summary=document.createElement('div');
+    summary.innerHTML=['Requisitos','Casos','Resultados','Defectos'].map(group=>`<section><h3>${group} · ${items.filter(i=>i.group===group).length}</h3>${items.filter(i=>i.group===group).map(i=>`<div class="gq-summary-item"><span><b>${esc(i.id)}</b> ${esc(i.text)}</span>${edit(i.id)}<button type="button" data-gq-delete="${esc(i.id)}">Eliminar</button></div>`).join('')||'<p>Sin elementos.</p>'}</section>`).join('');
+    window.QATestPanel.setRequirements(['ID','Requisito'],items.filter(item=>item.group==='Requisitos').map(item=>[item.id,item.text]),
+      'shopeasy','Requisitos y resumen editable de QA. El historial conserva las versiones anteriores.',summary);
     window.QATestPanel.setCases(['Caso','Requisito','Escenario','Tipo','Resultado esperado'],
       items.filter(item=>item.group==='Casos').map(item=>{
         const original=cases.find(c=>c[0]===item.id);
@@ -144,15 +149,16 @@
           unchanged?original.state:'Por revisar'];
       }),'shopeasy','Resultados precargados del recorrido. Evidencias referenciadas, no inspeccionadas. CP04 requiere revisión si compartió contador con CP03; las correcciones aún no se han verificado.');
     const hasAutomation=saved.automationVisible || saved.decision || entries.some(entry=>entry.reply?.includes('Registra tu decisión en Verificación.'));
+    const manual=saved.decision==='Manual';
     window.QATestPanel.setAutomation(['Ámbito','Recomendación / decisión','Condiciones','Estado'],hasAutomation?[
-      ['Contraseña y bloqueo','Candidatos por repetibilidad','Datos controlados, reinicio del contador y entorno estable.','Propuesta sin ejecutar'],
+      ['Contraseña y bloqueo',manual?'Mantener manual (decisión del usuario)':'Candidatos por repetibilidad','Datos controlados, reinicio del contador y entorno estable.','Propuesta sin ejecutar'],
       ['Decisión del usuario',saved.decision||'Pendiente','Decisión global; no aprueba cada caso por separado.','No se ejecutaron pruebas automáticas']
-    ]:[],'shopeasy','Recomendaciones del recorrido y tu decisión guardada. La severidad requiere valoración humana.');
+    ]:[],'shopeasy','Recomendaciones del recorrido y tu decisión guardada. La severidad requiere valoración humana.',
+      [!manual,saved.decision==='Candidata a automatización']);
   }
   function workspace(){
     updateSidePanels();
-    $('#context').innerHTML=`<div class="gq-workspace"><div class="gq-tools"><button type="button" data-gq-panel="summary" aria-expanded="${panel==='summary'}" aria-controls="gq-panel">▦ Resumen QA</button><button type="button" data-gq-panel="checks" aria-expanded="${panel==='checks'}" aria-controls="gq-panel">☑ Verificación</button><button type="button" data-gq-panel="help" aria-expanded="${panel==='help'}" aria-controls="gq-panel">✎ Ayúdame a pedirlo</button></div><div id="gq-panel" class="gq-panel" ${panel?'':'hidden'}>${
-      panel==='summary'?['Requisitos','Casos','Resultados','Defectos'].map(group=>`<section><h3>${group} · ${items.filter(i=>i.group===group).length}</h3>${items.filter(i=>i.group===group).map(i=>`<div class="gq-summary-item"><span><b>${esc(i.id)}</b> ${esc(i.text)}</span>${edit(i.id)}<button type="button" data-gq-delete="${esc(i.id)}">Eliminar</button></div>`).join('')||'<p>Sin elementos.</p>'}</section>`).join(''):
+    $('#context').innerHTML=`<div class="gq-workspace"><div class="gq-tools"><button type="button" data-gq-panel="checks" aria-expanded="${panel==='checks'}" aria-controls="gq-panel">☑ Verificación</button><button type="button" data-gq-panel="help" aria-expanded="${panel==='help'}" aria-controls="gq-panel">✎ Ayúdame a pedirlo</button></div><div id="gq-panel" class="gq-panel" ${panel?'':'hidden'}>${
       panel==='checks'?`<h3>Qué permite avanzar</h3><ul><li>✓ R1, R3, R5 y R6 tienen escenarios y resultados esperados.</li><li>✓ Entorno de desarrollo y usuario de prueba disponibles según el relato.</li><li>✓ Resultados registrados: 8 aprobados, 2 fallidos y 1 pendiente.</li><li>✓ Repetición de CP03 y CP09 reportada por el usuario.</li><li>⚠ Evidencias referenciadas, no inspeccionadas por esta interfaz.</li><li>⚠ CP04 debe revisarse si compartió contador con CP03.</li><li>○ Registro externo y verificación de correcciones aún no disponibles.</li></ul>${pendingTable()}<h3>Manual o automatizada</h3><p>Los límites de contraseña y bloqueo son candidatos si hay datos controlados, reinicio del contador y un entorno estable. La severidad requiere evaluación humana.</p><label>Tu decisión <select id="gq-decision"><option>Pendiente</option><option>Manual</option><option>Candidata a automatización</option></select></label><small>Una recomendación no significa que se hayan ejecutado pruebas automatizadas. Si editas requisitos, hay que volver a revisar los casos relacionados.</small>`:
       panel==='help'?`<h3>Describe lo que quieres comprobar</h3><p>Incluye el requisito, lo esperado y la información que falta. Nunca compartas contraseñas.</p><blockquote>Quiero revisar CP03 de R3. Espero que la cuenta siga habilitada tras 4 fallos. Ayúdame a definir precondiciones, pasos y datos para aislar el contador.</blockquote><button type="button" data-gq-draft="Quiero revisar CP03 de R3. Espero que la cuenta siga habilitada tras 4 fallos. Ayúdame a definir precondiciones, pasos y datos para aislar el contador.">Usar esta solicitud</button>`:''}</div></div>`;
     if(panel==='checks'){

@@ -425,7 +425,8 @@ function renderChat() {
     'Resultados de demostración, no una ejecución real. Compara lo esperado con lo obtenido antes de confirmar un defecto.');
   window.QATestPanel.setAutomation(['Caso','Recomendación','Por qué'],
     chat.messages.some(m=>m.type==='automation') ? DEMO_AUTOMATION : [], route,
-    'Recomendaciones de demostración, no pruebas ejecutadas. Confirma entorno, datos y mantenimiento antes de automatizar.');
+    'Recomendaciones de demostración, no pruebas ejecutadas. Confirma entorno, datos y mantenimiento antes de automatizar.',
+    DEMO_AUTOMATION.map(row=>row[1]==='Automatizar'));
 }
 function showTestCases(cases, contextKey) {
   window.QATestPanel.setCases(['ID','Objetivo','Datos','Resultado esperado','Estado'],
@@ -505,20 +506,30 @@ function exampleWorkspace() {
     </div>
   </section>`;
 }
+function showExampleSummary() {
+  const requirements=['Registro con correo','Registro con contraseña','Mínimo de 8 caracteres','Una mayúscula y un número'];
+  const summary=document.createElement('div');
+  summary.innerHTML=exampleWorkspace();
+  summary.querySelector('[data-example-summary-toggle]').remove();
+  summary.querySelector('#example-summary-content').hidden=false;
+  window.QATestPanel.setRequirements(['ID','Requisito'],requirements.map((text,i)=>[`R${i+1}`,text]),route,
+    'Requisitos y resumen del ejemplo. Los resultados y el defecto son datos de demostración.',summary);
+  $('#context').innerHTML='';
+  $('#context').hidden=true;
+}
 function renderFinalExample() {
   $('#page-title').textContent = 'Registro de usuarios';
   $('#context').hidden = true;
   $('#composer-area').hidden = false;
   $('#content').innerHTML = `<section class="final-example"><header class="chat-heading"><div><h1>Registro de usuarios</h1><p>Revisión del flujo de registro</p></div></header><section aria-label="Conversación">${FINAL_EXAMPLE.map(([role,text]) => role === 'user' ? `<article class="message user"><div class="user-bubble">${text}</div></article>` : `<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div><div class="text-content">${text}</div></div></div></article>`).join('')}</section></section>`;
-  $('#context').innerHTML = exampleWorkspace();
-  $('#context').hidden = false;
+  showExampleSummary();
   $('#viewport').scrollTop = 0;
   showTestCases(FINAL_CASES.map(([id,name,data,expected,status])=>({id,name,data,expected,status})),route);
   showExampleResults();
   window.QATestPanel.setAutomation(['Ámbito','Recomendación','Motivo'],[
     ['Casos repetitivos','Candidatos a automatización','Resultados verificables.'],
     ['Claridad de los mensajes','Mantener manual','Requiere valoración humana.']
-  ],route,'Recomendaciones del ejemplo, no automatizaciones ejecutadas.');
+  ],route,'Recomendaciones del ejemplo, no automatizaciones ejecutadas.',[true,false]);
 }
 const WORKFLOW_EXAMPLE = [
   ['user','Quiero probar una aplicación.'],
@@ -550,8 +561,7 @@ function workflowVisual(text,index) {
 function renderWorkflowExample() {
   $('#page-title').textContent='Registro de usuarios';
   $('#composer-area').hidden=false;
-  $('#context').innerHTML=exampleWorkspace();
-  $('#context').hidden=false;
+  showExampleSummary();
   $('#content').innerHTML=`<section class="final-example workflow-example"><header class="chat-heading"><div><h1>Revisión asistida</h1><p>La información se construye a partir de los documentos compartidos</p></div></header><section aria-label="Conversación">${WORKFLOW_EXAMPLE.map(([role,text,type],index)=>role==='user'?`<article class="message user"><div class="user-bubble">${type==='file'?`<span class="example-file">▤ requisitos-registro.md</span>`:text}</div></article>`:`<article class="message"><div class="assistant-layout"><span class="avatar" aria-hidden="true">✓</span><div class="assistant-content"><div class="assistant-name">QA Assistant</div>${workflowVisual(text,index)}</div></div></article>`).join('')}</section></section>`;
   $('#message').placeholder='Escribe la siguiente información…';
   $('#message').value='';
@@ -693,10 +703,17 @@ function renderWelcomeAIState(current) {
       ? [`E-${i+1}`,'No especificado',item,'Sin verificar']
       : [item.id||`E-${i+1}`,item.expected||'No especificado',item.obtained||item.result||item.text||'No especificado',item.status||'Sin verificar']),route,
     'Resultados registrados en la conversación. Revisa su evidencia; este asistente no ejecuta las pruebas.');
+  const automation=current.automationCandidates||[];
   window.QATestPanel.setAutomation(['Referencia','Propuesta','Motivo','Estado'],
-    (current.automationCandidates||[]).map((item,i)=>typeof item==='string'
+    automation.map((item,i)=>typeof item==='string'
       ? [`AUTO-${i+1}`,item,'No especificado','Propuesta sin ejecutar']
-      : [item.id||`AUTO-${i+1}`,item.title||item.name||item.text||item.description||JSON.stringify(item),item.reason||'No especificado',item.status||'Propuesta sin ejecutar']),route);
+      : [item.id||`AUTO-${i+1}`,item.title||item.name||item.text||item.description||JSON.stringify(item),item.reason||'No especificado',item.status||'Propuesta sin ejecutar']),route,undefined,
+    automation.map(item=>{
+      if(typeof item==='object'&&typeof item.automated==='boolean') return item.automated;
+      const status=typeof item==='string'?'':String(item.status||'').toLowerCase();
+      const recommendation=typeof item==='string'?item:item.recommendation||item.title||item.name||item.text||'';
+      return !['manual','not_automated','rejected','pending','pendiente'].includes(status) && !/manual|no automatiz/i.test(recommendation);
+    }));
 }
 function renderWelcomeArtifacts(current) {
   const blocks=[];
@@ -765,19 +782,26 @@ function renderWelcomeSummary(current) {
     ['Defectos', (current.defects||[]).length]
   ];
   const section=(title,items,empty)=>{
-    const values=(items||[]).slice(0,8);
+    const values=items||[];
     return `<section class="ai-summary-section"><h4>${title}<span>${items?.length||0}</span></h4>${values.length?`<ul>${values.map((item,index)=>`<li><span>${escapeHTML(typeof item==='string'?item:item.title||item.name||item.text||item.description||item.id||JSON.stringify(item))}</span><button type="button" data-summary-edit="${escapeHTML(title)}" data-summary-index="${index}">Editar</button></li>`).join('')}</ul>`:`<p>${empty}</p>`}</section>`;
   };
   const requirements=[...(current.requirements||[]),...(current.rules||[]),...(current.acceptanceCriteria||[])];
-  context.innerHTML=`<div class="ai-summary"><button type="button" class="ai-summary-toggle" aria-expanded="false" aria-controls="ai-summary-panel"><span>▦</span><b>Resumen</b><small>${counts.map(item=>item[0]+' '+item[1]).join(' · ')}</small><i>⌄</i></button><div id="ai-summary-panel" class="ai-summary-panel" hidden>${section('Requisitos',requirements,'Todavía no hay requisitos.')} ${section('Casos de prueba',current.testCases,'Se crearán después de aprobar los escenarios.')} ${section('Resultados',current.executions,'Los casos aún no se han ejecutado.')} ${section('Defectos',current.defects,'No hay defectos registrados.')}</div></div>`;
-  const toggle=context.querySelector('.ai-summary-toggle');
-  toggle.onclick=()=>{const panel=context.querySelector('.ai-summary-panel');const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));panel.hidden=open;};
-  context.querySelectorAll('[data-summary-edit]').forEach(button=>{
+  const summary=counts.some(([,count])=>count) ? document.createElement('div') : null;
+  if(summary) summary.innerHTML=`${section('Requisitos',requirements,'Todavía no hay requisitos.')} ${section('Casos de prueba',current.testCases,'Se crearán después de aprobar los escenarios.')} ${section('Resultados',current.executions,'Los casos aún no se han ejecutado.')} ${section('Defectos',current.defects,'No hay defectos registrados.')}`;
+  window.QATestPanel.setRequirements(['ID','Requisito'],requirements.map((item,index)=>[
+    typeof item==='object'&&item.id||`R${index+1}`,typeof item==='string'?item:item.title||item.name||item.text||item.description||JSON.stringify(item)
+  ]),route,'Requisitos y resumen actual de QA. Usa Editar para preparar una solicitud en el mensaje.',summary);
+  context.innerHTML='';
+  context.hidden=true;
+  summary?.querySelectorAll('[data-summary-edit]').forEach(button=>{
     button.onclick=()=>{
       const label=button.dataset.summaryEdit;
       const input=$('#message');
       input.value=`Quiero editar ${label.toLowerCase()} ${Number(button.dataset.summaryIndex)+1}: `;
+      input.dispatchEvent(new Event('input'));
+      window.QATestPanel.close();
       input.focus();
+      input.setSelectionRange(input.value.length,input.value.length);
     };
   });
 }
@@ -965,6 +989,7 @@ function renderAttachments(){$('#attachments').innerHTML=pendingFiles.map((f,i)=
 function updateComposer(){$('.send').disabled=busy||(!$('#message').value.trim()&&!pendingFiles.length);$('#message').style.height='auto';$('#message').style.height=Math.min(150,Math.max(49,$('#message').scrollHeight))+'px';}
 document.addEventListener('click',e=>{const remove=e.target.closest('[data-remove]');if(remove){pendingFiles.splice(Number(remove.dataset.remove),1);renderAttachments();updateComposer();saveComposer();return;}const el=e.target.closest('[data-action]');if(el){if(busy){notify('Espera a que termine la respuesta.');return;}handleAction(el.dataset.action,el);}});
 document.addEventListener('click',e=>{
+  const isExample=route==='example'||route==='workflow-example';
   if (route === 'shopeasy') {
     const toggle=e.target.closest('.shop-summary-toggle');
     if(toggle){const panel=toggle.nextElementSibling;const open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));panel.hidden=open;return;}
@@ -982,14 +1007,15 @@ document.addEventListener('click',e=>{
     return;
   }
   const tab=e.target.closest('[data-example-tab]');
-  if (tab && route === 'example') {
+  if (tab && isExample) {
     const name=tab.dataset.exampleTab;
     document.querySelectorAll('[data-example-tab]').forEach(b=>b.classList.toggle('active',b===tab));
     document.querySelectorAll('[data-example-panel]').forEach(p=>p.hidden=p.dataset.examplePanel!==name);
     return;
   }
   const compose=e.target.closest('[data-example-compose]');
-  if (compose && route === 'example') {
+  if (compose && isExample) {
+    window.QATestPanel.close();
     $('#message').value=compose.dataset.exampleCompose;
     updateComposer();
     $('#message').focus();
@@ -1003,7 +1029,8 @@ document.addEventListener('click',e=>{
     return;
   }
   const edit=e.target.closest('[data-example-edit]');
-  if (!edit || route !== 'example') return;
+  if (!edit || !isExample) return;
+  window.QATestPanel.close();
   const id=edit.dataset.exampleEdit;
   const item=FINAL_CASES.find(c=>c[0]===id);
   if (!item) return;
