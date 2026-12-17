@@ -6,7 +6,7 @@
   const chip=(text,tone='pending')=>`<span class="gq-chip ${tone}">${esc(text)}</span>`;
   const table=(headers,rows)=>`<div class="gq-table" tabindex="0" role="region" aria-label="${esc(headers.join(', '))}"><table><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const edit=id=>`<button type="button" class="gq-edit" data-gq-edit="${esc(id)}" aria-label="Editar ${esc(id)}">✎ Editar</button>`;
-  const why=(title,text)=>`<details class="gq-feedback"><summary>✦ ${title}</summary><p>${text}</p></details>`;
+  const why=(title,text)=>`<aside class="gq-feedback"><strong>✦ ${title}</strong><p>${text}</p></aside>`;
   const file=name=>`<button type="button" class="gq-file" data-gq-file="${esc(name)}">📎 ${esc(name)} <small>Ver referencia</small></button>`;
   const requirements=[
     ['R1','El sistema debe permitir el inicio de sesión mediante correo y contraseña.','Permitir el acceso con credenciales válidas y rechazar las incorrectas.','—'],
